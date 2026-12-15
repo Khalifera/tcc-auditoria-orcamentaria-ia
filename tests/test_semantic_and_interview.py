@@ -298,3 +298,46 @@ def test_diagnostic_interview_separates_and_recalibrates_false_positives() -> No
 
     # Todas as 4 categorias de grau de certeza estão presentes no agrupamento final
     assert set(final_report.achados_por_grau_certeza.keys()) == set(CERTAINTY_LABELS.values())
+
+
+def test_diagnostic_interview_renovation_dismisses_new_build_rules() -> None:
+    findings = [
+        AuditFinding(
+            id="F-1",
+            regra_codigo="R02",
+            titulo="Ligações provisórias",
+            descricao="Omissão de ligações provisórias.",
+            grau_certeza="GC2_OMISSAO_PROVAVEL",
+            grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+            severidade="media",
+            evidencia_literal="Gatilho R02",
+        ),
+        AuditFinding(
+            id="F-2",
+            regra_codigo="R06",
+            titulo="Encunhamento de alvenaria",
+            descricao="Omissão de encunhamento.",
+            grau_certeza="GC2_OMISSAO_PROVAVEL",
+            grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+            severidade="media",
+            evidencia_literal="Gatilho R06",
+        ),
+        AuditFinding(
+            id="F-3",
+            regra_codigo="R07",
+            titulo="Vergas e contravergas",
+            descricao="Omissão de vergas.",
+            grau_certeza="GC2_OMISSAO_PROVAVEL",
+            grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+            severidade="alta",
+            evidencia_literal="Gatilho R07",
+        ),
+    ]
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("reforma.pdf", findings, has_complementary_projects=False)
+    final_report = engine.apply_interview_answers(session, {"Q01_TIPOLOGIA_OBRA": 2})  # Reforma / ampliação
+    dismissed_ids = {d.achado.regra_codigo for d in final_report.achados_descartados}
+    assert dismissed_ids == {"R02", "R06", "R07"}
+    assert final_report.falsos_positivos_evitados == 3
+    assert final_report.achados_finais == []
+

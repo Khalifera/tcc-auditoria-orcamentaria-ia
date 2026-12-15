@@ -818,6 +818,10 @@
       "SEM\\s+POSTES?",
       "SEM\\s+CONTRAMARCOS?",
       "SEM\\s+FORNECIMENTO",
+      "SEM\\s+PROTE[CÇ][AÃ]O\\s+MEC[AÂ]NICA",
+      "SEM\\s+MATERIAL",
+      "SEM\\s+INSTALA[CÇ][AÃ]O",
+      "SEM\\s+FERRAGENS?",
       "N[AÃ]O\\s+CONTEMPLA"
     ],
     "unidades_esperadas_por_servico": {

@@ -139,6 +139,16 @@ class DiagnosticInterviewEngine:
                 resolved_answers["Q01_TIPOLOGIA_OBRA"],
                 "Reforma em imóvel existente já dispõe de ligações de água e energia.",
             )
+            dismiss_rules["R06"] = (
+                "Q01_TIPOLOGIA_OBRA",
+                resolved_answers["Q01_TIPOLOGIA_OBRA"],
+                "Reforma/manutenção sem construção de nova alvenaria estrutural dispensa encunhamento sob vigas/lajes.",
+            )
+            dismiss_rules["R07"] = (
+                "Q01_TIPOLOGIA_OBRA",
+                resolved_answers["Q01_TIPOLOGIA_OBRA"],
+                "Reforma em vãos já existentes dispensa execução de novas vergas e contravergas em alvenaria.",
+            )
 
         ans_q02 = resolved_answers.get("Q02_PROJETOS_COMPLEMENTARES", "").lower()
         if "estimativa preliminar" in ans_q02 or "não foram anexados" in ans_q02 or "nao foram anexados" in ans_q02:
@@ -190,10 +200,14 @@ class DiagnosticInterviewEngine:
                     ),
                 )
 
-        final_findings: list[AuditFinding] = list(session.erros_comprovados)
+        final_findings: list[AuditFinding] = []
         dismissed: list[DismissedFinding] = []
 
-        for f in session.ambiguidades_contextuais:
+        for f in list(session.erros_comprovados) + list(session.ambiguidades_contextuais):
+            if f.grau_certeza == "GC1_ERRO_COMPROVADO":
+                final_findings.append(f)
+                continue
+
             if f.regra_codigo in dismiss_rules:
                 q_id, ans_txt, motivo = dismiss_rules[f.regra_codigo]
                 dismissed.append(

@@ -545,3 +545,42 @@ def test_det03_ignores_non_numeric_placeholder_codes(auditor: DeterministicAudit
     )
     report = auditor.audit(wb)
     assert not any(f.regra_codigo == "DET-03" for f in report.achados)
+
+
+def test_mode_b_generic_dimensional_duplicates_exclusions_and_transparency(auditor: DeterministicAuditor) -> None:
+    from src.ingestion.models import TriageResult
+
+    wb = NormalizedWorkbook(
+        arquivo="proposta_modo_b.pdf",
+        tipo_arquivo="pdf",
+        triagem=TriageResult(
+            modo="MODO_B_SIMPLIFICADO",
+            confianca=0.95,
+            justificativa="Sem PU e sem SINAPI",
+            possui_codigos_referencia=False,
+            possui_precos_unitarios=False,
+            possui_estrutura_tabular=True,
+            total_itens_extraidos=9,
+        ),
+        itens=[
+            NormalizedBudgetItem(item_numero="1", descricao="Rodapé poliestireno h=10cm", unidade="M2", quantidade=200.0, total_sem_bdi=60000.0),
+            NormalizedBudgetItem(item_numero="2", descricao="Remoção de impermeabilização existente", unidade="KG", quantidade=150.0, total_sem_bdi=12000.0),
+            NormalizedBudgetItem(item_numero="3", descricao="Impermeabilização manta asfáltica - SEM proteção mecânica", unidade="M2", quantidade=150.0, total_sem_bdi=45000.0),
+            NormalizedBudgetItem(item_numero="4", descricao="Porcelanato cinza (custo material até R$ 70,00/m²)", unidade="M2", quantidade=20.0, total_sem_bdi=12000.0),
+            NormalizedBudgetItem(item_numero="5", descricao="Tapume com chapa compensada 10mm h=2,20m", unidade="M2", quantidade=90.0, total_sem_bdi=9000.0),
+            NormalizedBudgetItem(item_numero="6", descricao="Fechamento provisório com chapa compensada 10mm altura 2,20m", unidade="M2", quantidade=90.0, total_sem_bdi=9000.0),
+            NormalizedBudgetItem(item_numero="7", descricao="Caçamba entulho Classe C", unidade="UN", quantidade=1.0, total_sem_bdi=1700.0),
+            NormalizedBudgetItem(item_numero="8", descricao="Caçamba entulho Classe C", unidade="UN", quantidade=2.0, total_sem_bdi=2200.0),
+            NormalizedBudgetItem(item_numero="9", descricao="Cerquite provisório", unidade="VB", quantidade=5.0, total_sem_bdi=4500.0),
+        ],
+    )
+    report = auditor.audit(wb)
+    titulos = " | ".join(f.titulo for f in report.achados)
+    assert "serviço linear" in titulos
+    assert "serviço de superfície" in titulos
+    assert "Verba (VB)" in titulos
+    assert "teto de material" in titulos
+    assert "descrições equivalentes" in titulos
+    assert "Preços unitários divergentes" in titulos
+    assert any(f.regra_codigo == "DET-07" for f in report.achados)
+    assert any(f.regra_codigo == "DET-08" and "sem preços unitários" in f.titulo for f in report.achados)

@@ -70,6 +70,7 @@ _EXCLUSION_TARGET_TERMS: dict[str, tuple[str, ...]] = {
     "andaime": ("andaime", "plataforma"),
     "tampao": ("tampao", "tampa de ferro", "tampa de concreto"),
     "ferragem": ("ferragem", "fechadura", "dobradica"),
+    "protecao_mecanica": ("protecao mecanica", "contrapiso de protecao", "argamassa de protecao"),
 }
 
 
@@ -395,23 +396,127 @@ class DeterministicAuditor:
                         estimativa_risco_brl=_item_effective_total(item),
                         pergunta_negociacao="O volume de concreto foi convertido corretamente para m³ ou foi faturado por área (m²)?",
                     )
-                elif "laje pre-moldada" in norm_desc or "laje premoldada" in norm_desc:
-                    if item_unit == "KG":
+                elif ("laje pre-moldada" in norm_desc or "laje premoldada" in norm_desc) and item_unit == "KG":
+                    add_finding(
+                        regra_codigo="DET-02",
+                        titulo="Unidade incompatível com laje pré-moldada",
+                        descricao=f"Serviço '{item.descricao}' está lançado em 'KG', quando laje pré-moldada deve ser medida em 'M2'.",
+                        grau_certeza="GC1_ERRO_COMPROVADO",
+                        severidade="critica",
+                        item_id=item.item_numero or item.codigo,
+                        aba_celula=_item_location(item),
+                        evidencia_literal=f"Descrição='{item.descricao}' | Unidade='{item_unit}' (esperado: M2)",
+                        estimativa_risco_brl=_item_effective_total(item),
+                        pergunta_negociacao="Confirmar se a laje pré-moldada está quantificada em m² de área de cobertura/piso.",
+                    )
+                elif any(k in norm_desc for k in ("rodape", "calha", "rufo")) and item_unit in {"M2", "M3"}:
+                    add_finding(
+                        regra_codigo="DET-02",
+                        titulo="Unidade incompatível com serviço linear (rodapé/calha/rufo)",
+                        descricao=f"Serviço '{item.descricao}' está lançado em '{item_unit}', quando elementos lineares devem ser medidos em 'M' (metro linear).",
+                        grau_certeza="GC1_ERRO_COMPROVADO",
+                        severidade="critica",
+                        item_id=item.item_numero or item.codigo,
+                        aba_celula=_item_location(item),
+                        evidencia_literal=f"Descrição='{item.descricao}' | Unidade='{item_unit}' (esperado: M)",
+                        estimativa_risco_brl=_item_effective_total(item),
+                        pergunta_negociacao="Confirmar se houve erro de unidade (M2/M3 em vez de M) ou troca de descrição do item.",
+                    )
+                elif (
+                    any(
+                        k in norm_desc
+                        for k in (
+                            "impermeabilizacao",
+                            "manta asfaltica",
+                            "pintura",
+                            "repintura",
+                            "piso vinilico",
+                            "piso ceramico",
+                            "porcelanato",
+                            "contrapiso",
+                            "revestimento ceramico",
+                        )
+                    )
+                    and item_unit == "KG"
+                ):
+                    add_finding(
+                        regra_codigo="DET-02",
+                        titulo="Unidade incompatível com serviço de superfície (lançado em KG)",
+                        descricao=f"Serviço '{item.descricao}' está lançado em 'KG', quando serviços de superfície/impermeabilização devem ser medidos em 'M2'.",
+                        grau_certeza="GC1_ERRO_COMPROVADO",
+                        severidade="critica",
+                        item_id=item.item_numero or item.codigo,
+                        aba_celula=_item_location(item),
+                        evidencia_literal=f"Descrição='{item.descricao}' | Unidade='{item_unit}' (esperado: M2)",
+                        estimativa_risco_brl=_item_effective_total(item),
+                        pergunta_negociacao="Confirmar a unidade correta (m²) e a memória de cálculo do serviço lançado em KG.",
+                    )
+                elif item_unit == "VB" and item.quantidade is not None and item.quantidade > 1.01:
+                    add_finding(
+                        regra_codigo="DET-02",
+                        titulo="Verba (VB) lançada com quantidade superior a 1",
+                        descricao=f"Serviço '{item.descricao}' usa unidade global 'VB' com quantidade {item.quantidade:g}, o que compromete a rastreabilidade de medição.",
+                        grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                        severidade="media",
+                        item_id=item.item_numero or item.codigo,
+                        aba_celula=_item_location(item),
+                        evidencia_literal=f"Unidade='VB' | Quantidade={item.quantidade:g}",
+                        estimativa_risco_brl=_item_effective_total(item),
+                        pergunta_negociacao="Qual o critério objetivo de medição para a verba multiplicada por mais de 1 unidade?",
+                    )
+
+            # Checagem de teto de custo de material declarado na própria descrição vs. PU implícito
+            eff_tot = _item_effective_total(item)
+            if item.quantidade and item.quantidade > 0 and eff_tot > 0:
+                eff_pu = item.preco_unitario_sem_bdi or (eff_tot / item.quantidade)
+                cap_match = re.search(r"(?:ate|max(?:imo)?)\s*r\$\s*(\d+(?:[.,]\d+)?)", _norm_text(item.descricao))
+                if cap_match:
+                    cap_val = _parse_number(cap_match.group(1))
+                    if cap_val and cap_val > 0 and eff_pu > 4.0 * cap_val:
                         add_finding(
                             regra_codigo="DET-02",
-                            titulo="Unidade incompatível com laje pré-moldada",
-                            descricao=f"Serviço '{item.descricao}' está lançado em 'KG', quando laje pré-moldada deve ser medida em 'M2'.",
-                            grau_certeza="GC1_ERRO_COMPROVADO",
-                            severidade="critica",
+                            titulo="Preço unitário implícito muito acima do teto de material declarado na descrição",
+                            descricao=(
+                                f"Item '{item.descricao}' declara teto de material de R$ {cap_val:.2f}/{item_unit or 'un'}, "
+                                f"mas apresenta preço unitário implícito de R$ {eff_pu:.2f}/{item_unit or 'un'} ({eff_pu / cap_val:.1f}x o teto)."
+                            ),
+                            grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                            severidade="alta",
                             item_id=item.item_numero or item.codigo,
                             aba_celula=_item_location(item),
-                            evidencia_literal=f"Descrição='{item.descricao}' | Unidade='{item_unit}' (esperado: M2)",
-                            estimativa_risco_brl=_item_effective_total(item),
-                            pergunta_negociacao="Confirmar se a laje pré-moldada está quantificada em m² de área de cobertura/piso.",
+                            evidencia_literal=f"PU implícito=R$ {eff_pu:.2f} vs teto declarado=R$ {cap_val:.2f}",
+                            estimativa_risco_brl=eff_tot,
+                            pergunta_negociacao="Apresentar a composição de mão de obra, insumos e BDI que justifique o preço unitário muito acima do teto de material declarado.",
                         )
 
+        # Inconsistência de unidade para o mesmo serviço dentro do próprio orçamento (ex.: M2 vs VB)
+        units_by_desc: dict[str, dict[str, list[NormalizedBudgetItem]]] = defaultdict(lambda: defaultdict(list))
+        for item in wb.itens:
+            u = _norm_unit(item.unidade)
+            nd = _norm_text(item.descricao)
+            if u and nd:
+                units_by_desc[nd][u].append(item)
+        for nd, unit_map in units_by_desc.items():
+            if len(unit_map) >= 2 and "VB" in unit_map:
+                unidades_str = " vs ".join(sorted(unit_map.keys()))
+                sample = next(iter(unit_map.values()))[0]
+                add_finding(
+                    regra_codigo="DET-02",
+                    titulo="Mesmo serviço quantificado com unidades incompatíveis na planilha",
+                    descricao=(
+                        f"O serviço '{sample.descricao}' aparece lançado com unidades distintas ({unidades_str}) no mesmo orçamento, "
+                        f"dificultando a conferência de quantitativos e medições."
+                    ),
+                    grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                    severidade="media",
+                    item_id=sample.item_numero or sample.codigo,
+                    aba_celula=_item_location(sample),
+                    evidencia_literal=f"'{sample.descricao[:55]}' em {unidades_str}",
+                    pergunta_negociacao="Padronizar a unidade de medição deste serviço em todo o orçamento.",
+                )
+
     # ------------------------------------------------------------------
-    # DET-03: Códigos SINAPI repetidos/trocados e duplicidades
+    # DET-03: Códigos SINAPI repetidos/trocados, duplicidades e divergência de PU
     # ------------------------------------------------------------------
     def _check_det03_duplicate_or_swapped_codes(self, wb: NormalizedWorkbook, add_finding) -> None:
         by_code: dict[str, list[NormalizedBudgetItem]] = defaultdict(list)
@@ -461,6 +566,128 @@ class DeterministicAuditor:
                             estimativa_risco_brl=min(_item_effective_total(a), _item_effective_total(b)),
                             pergunta_negociacao=f"O serviço '{a.descricao}' foi lançado em duplicidade ou corresponde a frentes/pavimentos distintos?",
                         )
+
+        # Varredura geral independente de código SINAPI (essencial para propostas Modo B / Curva ABC)
+        items = wb.itens
+        for idx_a in range(len(items)):
+            a = items[idx_a]
+            tot_a = _item_effective_total(a)
+            unit_a = _norm_unit(a.unidade)
+            toks_a = _tokens(a.descricao)
+            norm_a = _norm_text(a.descricao)
+            for idx_b in range(idx_a + 1, len(items)):
+                b = items[idx_b]
+                if (id(a), id(b)) in flagged_pairs or (id(b), id(a)) in flagged_pairs:
+                    continue
+                tot_b = _item_effective_total(b)
+                unit_b = _norm_unit(b.unidade)
+                if not unit_a or unit_a != unit_b:
+                    continue
+                same_qty = (
+                    a.quantidade is not None
+                    and b.quantidade is not None
+                    and abs(a.quantidade - b.quantidade) <= 0.01
+                )
+                same_tot = tot_a > 0 and tot_b > 0 and abs(tot_a - tot_b) <= max(0.5, 0.005 * max(tot_a, tot_b))
+                if not (same_qty and same_tot):
+                    continue
+
+                norm_b = _norm_text(b.descricao)
+                # 1) Repetição literal de linha (ex.: quebra de página em PDF)
+                if a.item_numero and a.item_numero == b.item_numero and norm_a == norm_b:
+                    flagged_pairs.add((id(a), id(b)))
+                    add_finding(
+                        regra_codigo="DET-03",
+                        titulo="Linha repetida na tabela (duplicidade exata / quebra de página)",
+                        descricao=(
+                            f"O item nº {a.item_numero} ('{a.descricao}', R$ {tot_a:,.2f}) aparece repetido em "
+                            f"{_item_location(a)} e {_item_location(b)}, inflando a soma da proposta."
+                        ),
+                        grau_certeza="GC1_ERRO_COMPROVADO",
+                        severidade="alta",
+                        item_id=a.item_numero,
+                        aba_celula=f"{_item_location(a)} & {_item_location(b)}",
+                        evidencia_literal=f"Item {a.item_numero} duplicado ('{a.descricao[:45]}', R$ {tot_a:.2f})",
+                        estimativa_risco_brl=tot_a,
+                        pergunta_negociacao="Confirmar se a linha repetida na quebra de página está sendo somada duas vezes no valor global.",
+                    )
+                    continue
+
+                if a.codigo and b.codigo:
+                    continue
+
+                sim = _jaccard(toks_a, _tokens(b.descricao))
+                # 2) Duplicidade exata ou quase idêntica sem código
+                if sim >= 0.85:
+                    flagged_pairs.add((id(a), id(b)))
+                    add_finding(
+                        regra_codigo="DET-03",
+                        titulo="Item duplicado na planilha orçamentária (sem código de referência)",
+                        descricao=(
+                            f"O serviço '{a.descricao}' (qtd {a.quantidade:g} {unit_a}, R$ {tot_a:,.2f}) aparece "
+                            f"repetido em {_item_location(a)} e {_item_location(b)} com o mesmo valor."
+                        ),
+                        grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                        severidade="alta",
+                        item_id=f"{a.item_numero or '?'} / {b.item_numero or '?'}",
+                        aba_celula=f"{_item_location(a)} & {_item_location(b)}",
+                        evidencia_literal=f"Duplicidade sem código: '{a.descricao[:45]}' ({a.quantidade:g} {unit_a}, R$ {tot_a:.2f})",
+                        estimativa_risco_brl=min(tot_a, tot_b),
+                        pergunta_negociacao=f"O serviço '{a.descricao}' foi cobrado em duplicidade ou refere-se a locais/frentes distintos?",
+                    )
+                # 3) Descrições diferentes mas equivalentes com mesma unidade, quantidade > 1 e valor exato
+                elif sim >= 0.30 and unit_a != "VB" and (a.quantidade or 0) > 1.0 and tot_a >= 500.0:
+                    flagged_pairs.add((id(a), id(b)))
+                    add_finding(
+                        regra_codigo="DET-03",
+                        titulo="Possível duplicidade com descrições equivalentes (mesma quantidade e valor exato)",
+                        descricao=(
+                            f"Os itens '{a.descricao}' e '{b.descricao}' possuem exatamente a mesma unidade ({unit_a}), "
+                            f"quantidade ({a.quantidade:g}) e valor total (R$ {tot_a:,.2f}), indicando possível cobrança em duplicidade com redação alterada."
+                        ),
+                        grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                        severidade="alta",
+                        item_id=f"{a.item_numero or '?'} / {b.item_numero or '?'}",
+                        aba_celula=f"{_item_location(a)} & {_item_location(b)}",
+                        evidencia_literal=f"'{a.descricao[:35]}' vs '{b.descricao[:35]}' | {a.quantidade:g} {unit_a} | R$ {tot_a:.2f}",
+                        estimativa_risco_brl=min(tot_a, tot_b),
+                        pergunta_negociacao="Confirmar se estes dois itens com mesma quantidade e valor exato correspondem a serviços distintos ou duplicados.",
+                    )
+
+        # Divergência de preço unitário implícito (Total / Qtd) para o mesmo serviço
+        by_desc_unit: dict[tuple[str, str], list[tuple[NormalizedBudgetItem, float]]] = defaultdict(list)
+        for item in items:
+            u = _norm_unit(item.unidade)
+            tot = _item_effective_total(item)
+            if not u or u == "VB" or not item.quantidade or item.quantidade <= 0 or tot <= 0:
+                continue
+            pu = item.preco_unitario_sem_bdi or (tot / item.quantidade)
+            by_desc_unit[(_norm_text(item.descricao), u)].append((item, pu))
+
+        for (_, u), group in by_desc_unit.items():
+            if len(group) < 2:
+                continue
+            group_sorted = sorted(group, key=lambda pair: pair[1])
+            min_item, min_pu = group_sorted[0]
+            max_item, max_pu = group_sorted[-1]
+            if min_pu > 0 and (max_pu / min_pu) >= 1.35 and (max_pu - min_pu) >= 50.0:
+                risk = (max_pu - min_pu) * (max_item.quantidade or 1.0)
+                add_finding(
+                    regra_codigo="DET-03",
+                    titulo="Preços unitários divergentes para o mesmo serviço na planilha",
+                    descricao=(
+                        f"O serviço '{max_item.descricao}' apresenta preço unitário de R$ {max_pu:.2f}/{u} "
+                        f"({_item_location(max_item)}) frente a R$ {min_pu:.2f}/{u} ({_item_location(min_item)}) — "
+                        f"variação de +{((max_pu / min_pu) - 1) * 100:.1f}% para o mesmo item."
+                    ),
+                    grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                    severidade="alta",
+                    item_id=f"{max_item.item_numero or '?'} vs {min_item.item_numero or '?'}",
+                    aba_celula=f"{_item_location(max_item)} & {_item_location(min_item)}",
+                    evidencia_literal=f"PU R$ {max_pu:.2f}/{u} vs R$ {min_pu:.2f}/{u} (+{((max_pu / min_pu) - 1) * 100:.1f}%)",
+                    estimativa_risco_brl=risk,
+                    pergunta_negociacao="Por que o mesmo serviço está precificado com valores unitários tão diferentes dentro da mesma proposta?",
+                )
 
     # ------------------------------------------------------------------
     # DET-04: Erros de tipagem / auto-formatação de data no Excel
@@ -744,6 +971,25 @@ class DeterministicAuditor:
                     evidencia_literal=f"BDI declarado={bdi_decl:.2f}% (referência: {bdi_cfg.faixa_residencial_min_pct:.0f}%–{bdi_cfg.faixa_residencial_max_pct:.0f}%)",
                     pergunta_negociacao="Qual a composição analítica (impostos, administração central, riscos e lucro) que justifica o BDI aplicado?",
                 )
+        elif (
+            wb.triagem is not None
+            and wb.triagem.modo == "MODO_B_SIMPLIFICADO"
+            and not wb.triagem.possui_precos_unitarios
+            and len(wb.itens) >= 3
+        ):
+            add_finding(
+                regra_codigo="DET-08",
+                titulo="Proposta simplificada sem preços unitários, BDI declarado ou códigos de referência (SINAPI)",
+                descricao=(
+                    f"A proposta apresenta {len(wb.itens)} itens apenas com valores totais fechados, omitindo "
+                    f"preços unitários, percentual de BDI e códigos de composição de referência, o que impede "
+                    f"auditoria direta de custos diretos x indiretos e facilita aditivos."
+                ),
+                grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                severidade="alta",
+                evidencia_literal="Modo B Simplificado: sem coluna de PU, sem BDI declarado e sem base SINAPI",
+                pergunta_negociacao="Solicitar planilha analítica aberta com preços unitários, composição de BDI e encargos sociais antes da assinatura.",
+            )
 
         # BDI efetivo por item e global
         sum_sem = 0.0
