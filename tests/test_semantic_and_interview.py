@@ -108,6 +108,20 @@ def test_eap_classifier_maps_items_into_10_groups() -> None:
     assert report.get_group("08").qtd_itens == 1  # Esquadrias
 
 
+def test_eap_classifier_enriched_residential_renovation_vocabulary() -> None:
+    clf = EAPClassifier()
+    samples = [
+        ("INSTALACAO DE REDE FRIGORIGENA E DRENO PARA AR CONDICIONADO", "05"),
+        ("EXECUCAO DE CORTINEIRO EMBUTIDO E SANCA DE GESSO", "07"),
+        ("FORNECIMENTO E INSTALACAO DE TAMPOS E PEITORIS EM GRANITO", "07"),
+        ("FORNECIMENTO DE PAISAGISMO E GRAMA", "09"),
+        ("SERVICO DE LIMPEZA FINA E REMOCAO DE TAPUME", "10"),
+    ]
+    for desc, expected_code in samples:
+        res = clf.classify_item(NormalizedBudgetItem(descricao=desc, unidade="VB", quantidade=1.0, total_sem_bdi=1000.0))
+        assert res.eap_codigo == expected_code, f"'{desc}' classificado em {res.eap_codigo}, esperado {expected_code}"
+
+
 def test_semantic_auditor_r01_r18_and_deduplication_with_layer_2() -> None:
     wb = _sample_residential_workbook()
     det_report = audit_deterministic(wb)
