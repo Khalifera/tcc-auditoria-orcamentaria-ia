@@ -613,3 +613,25 @@ def test_indice_item_and_explicit_bdi_column_audit(tmp_path: Path) -> None:
     assert "capa/resumo e BDI aplicado na planilha" in titulos
     assert "BDI divergente/inflado em item específico" in titulos
 
+
+def test_multilevel_parent_group_and_subtotal_mismatch(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "hierarquia_2_niveis.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Orçamento"
+    ws.append(["Índice", "Item", "Qtd.", "Unid.", "Vlr. unit. venda", "Total venda"])
+    ws.append(["1", "Bloco Principal", None, None, None, 15000.0])
+    ws.append(["1.1", "Demolições", None, None, None, 15000.0])  # Soma real = 10.500 -> diff 4.500!
+    ws.append(["1.1.1", "Demolição de piso cerâmico", 100, "M2", 60.0, 6000.0])
+    ws.append(["1.1.2", "Demolição de contrapiso", 100, "M2", 45.0, 4500.0])
+    wb.save(xlsx_path)
+
+    parsed = ingest_document(xlsx_path)
+    report = audit_deterministic(parsed)
+    # Grupo pai "1" seguido de "1.1" NÃO pode ser acusado de grupo fantasma
+    assert not any("fantasma" in f.titulo.lower() for f in report.achados)
+    # Grupo "1.1" com subtotal 15.000 vs soma 10.500 deve disparar DET-01
+    sub_err = [f for f in report.achados if f.regra_codigo == "DET-01" and "subtotal" in f.titulo.lower()]
+    assert len(sub_err) == 1
+    assert sub_err[0].estimativa_risco_brl == pytest.approx(4500.0)
+

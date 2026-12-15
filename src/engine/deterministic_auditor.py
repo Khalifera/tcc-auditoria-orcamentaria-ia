@@ -677,8 +677,8 @@ class DeterministicAuditor:
             group_sorted = sorted(group, key=lambda pair: pair[1])
             min_item, min_pu = group_sorted[0]
             max_item, max_pu = group_sorted[-1]
-            if min_pu > 0 and (max_pu / min_pu) >= 1.35 and (max_pu - min_pu) >= 50.0:
-                risk = (max_pu - min_pu) * (max_item.quantidade or 1.0)
+            risk = (max_pu - min_pu) * (max_item.quantidade or 1.0)
+            if min_pu > 0 and (max_pu / min_pu) >= 1.20 and risk >= 500.0:
                 add_finding(
                     regra_codigo="DET-03",
                     titulo="Preços unitários divergentes para o mesmo serviço na planilha",
@@ -1239,45 +1239,78 @@ class DeterministicAuditor:
 
                 if best_idx >= 0 and "descricao" in best_map:
                     desc_c = best_map["descricao"]
+                    num_c = best_map.get("item_numero")
                     und_c = best_map.get("unidade")
                     qtd_c = best_map.get("quantidade")
                     tot_c = best_map.get("total_com_bdi", best_map.get("total_sem_bdi"))
-                    pending_group: tuple[int, str, float] | None = None
+                    pending_group: tuple[int, str, str, float] | None = None
                     subitem_count = 0
+                    subitem_sum = 0.0
 
-                    def _flush_group() -> None:
-                        nonlocal pending_group, subitem_count
-                        if pending_group is not None and subitem_count == 0 and pending_group[2] > 0:
+                    def _flush_group(next_group_num: str = "") -> None:
+                        nonlocal pending_group, subitem_count, subitem_sum
+                        if pending_group is None:
+                            return
+                        grp_line, grp_num, grp_desc, grp_tot = pending_group
+                        is_parent_of_next = bool(
+                            grp_num and next_group_num and next_group_num.startswith(f"{grp_num}.")
+                        )
+                        if subitem_count == 0 and grp_tot > 0 and not is_parent_of_next:
                             add_finding(
                                 regra_codigo="DET-10",
                                 titulo="Grupo fantasma com valor total mas sem subitens",
                                 descricao=(
-                                    f"O grupo '{pending_group[1]}' na aba '{main_sheet.nome}' (linha {pending_group[0]}) "
-                                    f"apresenta total de R$ {pending_group[2]:.2f} sem nenhum serviço/subitem discriminado abaixo dele."
+                                    f"O grupo '{grp_desc}' na aba '{main_sheet.nome}' (linha {grp_line}) "
+                                    f"apresenta total de R$ {grp_tot:.2f} sem nenhum serviço/subitem discriminado abaixo dele."
                                 ),
                                 grau_certeza="GC3_DISTORCAO_COMERCIAL",
                                 severidade="alta",
-                                aba_celula=f"{main_sheet.nome}!L{pending_group[0]}",
-                                evidencia_literal=f"Grupo '{pending_group[1]}' = R$ {pending_group[2]:.2f} com 0 subitens",
-                                estimativa_risco_brl=pending_group[2],
-                                pergunta_negociacao=f"Quais serviços compõem o valor de R$ {pending_group[2]:.2f} lançado no grupo '{pending_group[1]}' sem itens discriminados?",
+                                item_id=grp_num or None,
+                                aba_celula=f"{main_sheet.nome}!L{grp_line}",
+                                evidencia_literal=f"Grupo '{grp_desc}' = R$ {grp_tot:.2f} com 0 subitens",
+                                estimativa_risco_brl=grp_tot,
+                                pergunta_negociacao=f"Quais serviços compõem o valor de R$ {grp_tot:.2f} lançado no grupo '{grp_desc}' sem itens discriminados?",
                             )
+                        elif subitem_count > 0 and grp_tot > 0:
+                            diff = abs(grp_tot - subitem_sum)
+                            tol = max(1.0, 0.005 * abs(grp_tot))
+                            if diff > tol:
+                                add_finding(
+                                    regra_codigo="DET-01",
+                                    titulo="Divergência aritmética no subtotal do grupo",
+                                    descricao=(
+                                        f"O subtotal do grupo '{grp_desc}' ({grp_num or f'L{grp_line}'}) informa "
+                                        f"R$ {grp_tot:.2f}, mas a soma dos seus {subitem_count} subitens resulta em "
+                                        f"R$ {subitem_sum:.2f} (diferença de R$ {diff:.2f})."
+                                    ),
+                                    grau_certeza="GC1_ERRO_COMPROVADO",
+                                    severidade="critica",
+                                    item_id=grp_num or None,
+                                    aba_celula=f"{main_sheet.nome}!L{grp_line}",
+                                    evidencia_literal=f"Subtotal '{grp_desc}'={grp_tot:.2f} vs Soma subitens={subitem_sum:.2f} (diff={diff:.2f})",
+                                    estimativa_risco_brl=diff,
+                                    pergunta_negociacao=f"Corrigir a fórmula de subtotal do grupo '{grp_desc}', que diverge R$ {diff:.2f} da soma dos itens.",
+                                )
 
                     for row in main_sheet.linhas[best_idx + 1 :]:
                         vals = row.valores
                         desc = str(vals[desc_c]).strip() if desc_c < len(vals) and vals[desc_c] is not None else ""
                         if not desc or _is_total_label(desc):
                             continue
+                        num_str = str(vals[num_c]).strip() if num_c is not None and num_c < len(vals) and vals[num_c] is not None else ""
                         und = str(vals[und_c]).strip() if und_c is not None and und_c < len(vals) and vals[und_c] is not None else ""
                         qtd = _parse_number(vals[qtd_c]) if qtd_c is not None and qtd_c < len(vals) else None
                         tot = _parse_number(vals[tot_c]) if tot_c is not None and tot_c < len(vals) else None
 
                         if not und and qtd is None:
-                            _flush_group()
-                            pending_group = (row.linha_excel, desc, tot or 0.0)
+                            _flush_group(next_group_num=num_str)
+                            pending_group = (row.linha_excel, num_str, desc, tot or 0.0)
                             subitem_count = 0
+                            subitem_sum = 0.0
                         else:
                             subitem_count += 1
+                            if tot is not None:
+                                subitem_sum += tot
 
                     _flush_group()
 
