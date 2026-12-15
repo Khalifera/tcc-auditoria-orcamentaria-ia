@@ -416,7 +416,7 @@ class DeterministicAuditor:
     def _check_det03_duplicate_or_swapped_codes(self, wb: NormalizedWorkbook, add_finding) -> None:
         by_code: dict[str, list[NormalizedBudgetItem]] = defaultdict(list)
         for item in wb.itens:
-            if item.codigo:
+            if item.codigo and any(ch.isdigit() for ch in item.codigo):
                 by_code[item.codigo].append(item)
 
         flagged_pairs: set[tuple[int, int]] = set()

@@ -290,3 +290,36 @@ def test_schedule_sheet_bdi_factor_and_unlabelled_sinapi_column(tmp_path: Path) 
     assert crono.celulas_com_data_suspeita == []
 
 
+def test_item_as_description_and_split_total_pdf_header() -> None:
+    from src.ingestion.doc_parser import _row_to_budget_item
+    from src.ingestion.excel_parser import _detect_column_map, _header_score
+
+    header = [None, "Nº", "Índice", "Item", "Unid.", "Qtd.", "To", "tal (R$)", "", ""]
+    col_map = _detect_column_map(header)
+    assert col_map["item_numero"] == 1
+    assert col_map["descricao"] == 3
+    assert col_map["unidade"] == 4
+    assert col_map["quantidade"] == 5
+    assert col_map["total_sem_bdi"] == 7
+    assert _header_score(col_map) >= 5
+
+    # Linha normal com total na coluna 7
+    item_a, _ = _row_to_budget_item(
+        ["", "1", "5.8.1", "Piso vinílico em manta", "M2", "100,00", "", "20.000,00", "", ""],
+        col_map,
+        current_group=None,
+        page_num=1,
+    )
+    assert item_a is not None
+    assert item_a.descricao == "Piso vinílico em manta"
+    assert item_a.total_sem_bdi == pytest.approx(20000.0)
+
+    # Linha de quebra de página com total deslocado para a célula adjacente vazia (coluna 6)
+    item_b, _ = _row_to_budget_item(
+        ["", "56", "6.1.2", "Proteção de piso com granito", "M2", "130,86", "5.264,50", "", "", ""],
+        col_map,
+        current_group=None,
+        page_num=2,
+    )
+    assert item_b is not None
+    assert item_b.total_sem_bdi == pytest.approx(5264.50)

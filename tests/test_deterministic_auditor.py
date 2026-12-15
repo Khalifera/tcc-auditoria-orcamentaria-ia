@@ -518,3 +518,30 @@ def test_det05_groups_repeated_formula_errors_per_sheet(auditor: DeterministicAu
     assert any("20 erros de fórmula Excel (#DIV/0!)" in f.titulo for f in det05)
 
 
+def test_det03_ignores_non_numeric_placeholder_codes(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det03_generico.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                codigo="Genérico",
+                descricao="INSTALACAO DE PORTA DE MADEIRA",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=500.0,
+                total_sem_bdi=1000.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.1",
+                codigo="Genérico",
+                descricao="PINTURA ACRILICA PAREDES INTERNAS",
+                unidade="M2",
+                quantidade=80.0,
+                preco_unitario_sem_bdi=35.0,
+                total_sem_bdi=2800.0,
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    assert not any(f.regra_codigo == "DET-03" for f in report.achados)

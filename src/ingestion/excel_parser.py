@@ -97,8 +97,11 @@ def _detect_column_map(header_cells: list[Any]) -> dict[str, int]:
         h = _norm_header(raw)
         if not h:
             continue
-        if h in {"item", "n", "no", "num", "numero"} and "item_numero" not in col_map:
-            col_map["item_numero"] = idx
+        if h in {"item", "n", "no", "num", "numero"}:
+            if "item_numero" not in col_map:
+                col_map["item_numero"] = idx
+            elif h == "item" and "descricao" not in col_map:
+                col_map["descricao"] = idx
         elif any(tok in h for tok in ("codigo", "cod ", "cod.", "sinapi")) or h == "cod":
             col_map.setdefault("codigo", idx)
         elif any(tok in h for tok in ("banco", "fonte", "base", "origem")):
@@ -126,6 +129,28 @@ def _detect_column_map(header_cells: list[Any]) -> dict[str, int]:
                     col_map["total_sem_bdi"] = idx
                 else:
                     col_map.setdefault("total_com_bdi", idx)
+
+    # Recombina cabeçalhos partidos em células adjacentes (comum em PDFs exportados do Excel, ex.: 'To' + 'tal (R$)')
+    mapped_indices: set[int] = set(col_map.values())
+    for idx in range(1, len(header_cells)):
+        if idx in mapped_indices or (idx - 1) in mapped_indices:
+            continue
+        h_prev = _norm_header(header_cells[idx - 1])
+        h_curr = _norm_header(header_cells[idx])
+        if not h_prev or not h_curr:
+            continue
+        joined = f"{h_prev}{h_curr}"
+        if "total" in joined or "valor global" in joined:
+            if "com bdi" in joined or "c/ bdi" in joined or "c/bdi" in joined:
+                col_map.setdefault("total_com_bdi", idx)
+            elif "sem bdi" in joined or "s/ bdi" in joined or "s/bdi" in joined:
+                col_map.setdefault("total_sem_bdi", idx)
+            else:
+                if "total_sem_bdi" not in col_map:
+                    col_map["total_sem_bdi"] = idx
+                else:
+                    col_map.setdefault("total_com_bdi", idx)
+            mapped_indices.add(idx)
 
     # Em tabelas padrão brasileiras (Valor Unit | Valor Unit c/ BDI | Total), a coluna única 'Total' é com BDI
     if "preco_unitario_com_bdi" in col_map and "total_com_bdi" not in col_map and "total_sem_bdi" in col_map:

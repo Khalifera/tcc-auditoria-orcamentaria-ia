@@ -66,11 +66,22 @@ def _row_to_budget_item(
             return ""
         return _clean_cell_text(row[c_idx])
 
+    mapped_cols = set(col_map.values())
+
+    def _get_number_with_adjacent_fallback(field: str) -> float | None:
+        val = _parse_number(_get(field))
+        if val is not None:
+            return val
+        c_idx = col_map.get(field)
+        if c_idx is not None and c_idx - 1 >= 0 and (c_idx - 1) not in mapped_cols and (c_idx - 1) < len(row):
+            return _parse_number(_clean_cell_text(row[c_idx - 1]))
+        return None
+
     qtd = _parse_number(_get("quantidade"))
     pu_sem = _parse_number(_get("preco_unitario_sem_bdi"))
     pu_com = _parse_number(_get("preco_unitario_com_bdi"))
-    tot_sem = _parse_number(_get("total_sem_bdi"))
-    tot_com = _parse_number(_get("total_com_bdi"))
+    tot_sem = _get_number_with_adjacent_fallback("total_sem_bdi")
+    tot_com = _get_number_with_adjacent_fallback("total_com_bdi")
     unidade = _get("unidade").upper() or None
     codigo = _get("codigo") or None
     banco = _get("banco").upper() or None
