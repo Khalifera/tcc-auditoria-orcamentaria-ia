@@ -616,6 +616,13 @@ class DeterministicAuditor:
                 if a.codigo and b.codigo:
                     continue
 
+                # Itens em grupos/blocos distintos (ex.: Grupo 3 vs Grupo 6) podem repetir legitimamente (caçambas, transporte, limpeza)
+                if a.grupo_origem and b.grupo_origem and _norm_text(a.grupo_origem) != _norm_text(b.grupo_origem):
+                    continue
+                if a.item_numero and b.item_numero and "." in a.item_numero and "." in b.item_numero:
+                    if a.item_numero.split(".", 1)[0].strip() != b.item_numero.split(".", 1)[0].strip():
+                        continue
+
                 sim = _jaccard(toks_a, _tokens(b.descricao))
                 # 2) Duplicidade exata ou quase idêntica sem código
                 if sim >= 0.85:
