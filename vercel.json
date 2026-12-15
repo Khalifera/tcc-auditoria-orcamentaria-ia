@@ -1,13 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/index.py": {
+    "app.py": {
       "maxDuration": 60,
-      "memory": 1024,
       "includeFiles": "{src/knowledge/base_logica_servicos.json,src/knowledge/cache/sinapi_pr_2026_03.sqlite,src/web/static/index.html}"
     }
-  },
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index.py" }
-  ]
+  }
 }
