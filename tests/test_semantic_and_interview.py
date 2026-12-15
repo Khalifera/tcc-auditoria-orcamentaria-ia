@@ -1,0 +1,267 @@
+"""Testes unitários do Sprint 3 — EAP 10 grupos, Camada 3 (Semântica) e Camada 3.5 (Entrevista)."""
+
+from __future__ import annotations
+
+import pytest
+
+from src.engine import (
+    AuditFinding,
+    CERTAINTY_LABELS,
+    DiagnosticInterviewEngine,
+    EAPClassifier,
+    SemanticAuditor,
+    SemanticFindingDraft,
+    SemanticLLMResponse,
+    audit_deterministic,
+)
+from src.ingestion import NormalizedBudgetItem, NormalizedDocumentSection, NormalizedWorkbook
+
+
+class _MockLLMClient:
+    """Mock determinístico de cliente LLM com saída estruturada Pydantic."""
+
+    def __init__(self, drafts: list[SemanticFindingDraft]) -> None:
+        self._drafts = drafts
+        self.last_prompt: str = ""
+
+    def generate_structured(self, prompt: str, response_schema: type[SemanticLLMResponse]) -> SemanticLLMResponse:
+        self.last_prompt = prompt
+        return response_schema(achados=self._drafts)
+
+
+def _sample_residential_workbook() -> NormalizedWorkbook:
+    return NormalizedWorkbook(
+        arquivo="obra_residencial_sintetica.xlsx",
+        tipo_arquivo="xlsx",
+        bdi_declarado_pct=25.0,
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="ESCAVACAO MANUAL DE VALAS E SAPATAS DE FUNDACAO",
+                unidade="M3",
+                quantidade=15.0,
+                preco_unitario_sem_bdi=60.0,
+                total_sem_bdi=900.0,
+                grupo_origem="FUNDACOES",
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="VIGA BALDRAME EM CONCRETO ARMADO FCK 25 MPA",
+                unidade="M3",
+                quantidade=8.0,
+                preco_unitario_sem_bdi=650.0,
+                total_sem_bdi=5200.0,
+                grupo_origem="FUNDACOES",
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.1",
+                descricao="ALVENARIA DE VEDACAO EM BLOCO CERAMICO",
+                unidade="M2",
+                quantidade=180.0,
+                preco_unitario_sem_bdi=85.0,
+                total_sem_bdi=15300.0,
+                grupo_origem="ESTRUTURA E ALVENARIA",
+            ),
+            NormalizedBudgetItem(
+                item_numero="3.1",
+                descricao="JANELA DE ALUMINIO DE CORRER 1,50 X 1,20",
+                unidade="UN",
+                quantidade=6.0,
+                preco_unitario_sem_bdi=700.0,
+                total_sem_bdi=4200.0,
+                grupo_origem="ESQUADRIAS",
+            ),
+            NormalizedBudgetItem(
+                item_numero="4.1",
+                descricao="REBOCO EXTERNO DE FACHADA COM ARGAMASSA",
+                unidade="M2",
+                quantidade=120.0,
+                preco_unitario_sem_bdi=45.0,
+                total_sem_bdi=5400.0,
+                grupo_origem="REVESTIMENTOS",
+            ),
+            NormalizedBudgetItem(
+                item_numero="5.1",
+                descricao="QUADRO DE DISTRIBUICAO DIN PARA 16 DISJUNTORES",
+                unidade="UN",
+                quantidade=1.0,
+                preco_unitario_sem_bdi=300.0,
+                total_sem_bdi=300.0,
+                grupo_origem="INSTALACOES ELETRICAS",
+            ),
+        ],
+    )
+
+
+def test_eap_classifier_maps_items_into_10_groups() -> None:
+    wb = _sample_residential_workbook()
+    report = EAPClassifier().classify_workbook(wb)
+
+    assert len(report.resumo_grupos) == 10
+    assert report.total_geral_brl == pytest.approx(31300.0)
+    assert sum(g.participacao_pct for g in report.resumo_grupos) == pytest.approx(100.0, abs=0.2)
+
+    assert report.get_group("02").qtd_itens == 2  # Fundações
+    assert report.get_group("03").qtd_itens == 1  # Alvenaria
+    assert report.get_group("06").qtd_itens == 1  # Elétricas
+    assert report.get_group("07").qtd_itens == 1  # Revestimentos
+    assert report.get_group("08").qtd_itens == 1  # Esquadrias
+
+
+def test_semantic_auditor_r01_r18_and_deduplication_with_layer_2() -> None:
+    wb = _sample_residential_workbook()
+    det_report = audit_deterministic(wb)
+    sem_report = SemanticAuditor().audit(wb, deterministic_report=det_report)
+
+    found_rules = {f.regra_codigo for f in sem_report.achados}
+    # Deve detectar omissões reais no orçamento sintético
+    assert "R01" in found_rules  # bota-fora/entulho ausente com escavação/alvenaria
+    assert "R04" in found_rules  # impermeabilização de baldrame ausente
+    assert "R07" in found_rules  # vergas/contravergas ausentes com janela/alvenaria
+    assert "R12" in found_rules  # andaime ausente com reboco de fachada
+    assert "R18" in found_rules  # padrão de entrada ausente com QDC
+
+    # R11 não deve ser duplicada porque DET-06 já flagrou ausência de DR/DPS na Camada 2
+    assert any(f.regra_codigo == "DET-06" for f in det_report.achados)
+    assert "R11" not in found_rules
+
+
+def test_semantic_auditor_conflicts_and_memorial_cross_check() -> None:
+    wb = NormalizedWorkbook(
+        arquivo="conflitos.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="SUPORTE DE ELETROCALHA GALVANIZADA",
+                unidade="UN",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=25.0,
+                total_sem_bdi=250.0,
+                grupo_origem="AGUAS PLUVIAIS",
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="CAIXA DE ATERRAMENTO EM PVC",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=40.0,
+                total_sem_bdi=80.0,
+                grupo_origem="ESGOTO SANITARIO",
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.1",
+                descricao="BACIA SANITARIA COM CAIXA ACOPLADA",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=450.0,
+                total_sem_bdi=900.0,
+                grupo_origem="LOUCAS E METAIS",
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.2",
+                descricao="VALVULA DE DESCARGA METALICA 1.1/2",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=280.0,
+                total_sem_bdi=560.0,
+                grupo_origem="LOUCAS E METAIS",
+            ),
+        ],
+    )
+    memorial = NormalizedWorkbook(
+        arquivo="memorial.docx",
+        tipo_arquivo="docx",
+        secoes_texto=[
+            NormalizedDocumentSection(
+                titulo="Impermeabilização",
+                conteudo="Todas as áreas molhadas de banheiro e box deverão receber argamassa polimérica.",
+            )
+        ],
+    )
+
+    sem_report = SemanticAuditor().audit(wb, memorial=memorial)
+    conflitos = [f for f in sem_report.achados if f.regra_codigo == "SEM-CONFLITO"]
+    mem_diffs = [f for f in sem_report.achados if f.regra_codigo == "SEM-MEMORIAL"]
+
+    assert len(conflitos) == 3
+    assert any("eletrocalha" in f.titulo.lower() for f in conflitos)
+    assert any("aterramento" in f.titulo.lower() for f in conflitos)
+    assert any("descarga" in f.titulo.lower() for f in conflitos)
+    assert len(mem_diffs) >= 1
+
+
+def test_semantic_auditor_with_mock_llm_structured_output() -> None:
+    wb = _sample_residential_workbook()
+    mock_client = _MockLLMClient(
+        drafts=[
+            SemanticFindingDraft(
+                regra_codigo="R15",
+                titulo="Pintura externa de fachada não contemplada",
+                descricao="Há reboco de fachada sem item correspondente de selador e pintura externa.",
+                grau_certeza="GC2_OMISSAO_PROVAVEL",
+                severidade="alta",
+                evidencia_literal="Item 4.1 prevê reboco de fachada (120 m²) sem pintura externa.",
+                estimativa_risco_brl=4800.0,
+                pergunta_negociacao="A pintura externa com selador acrílico está incluída no contrato?",
+            )
+        ]
+    )
+    sem_report = SemanticAuditor(llm_client=mock_client).audit(wb)
+
+    assert sem_report.llm_utilizada is True
+    assert "CHECKLIST R01–R18" in mock_client.last_prompt
+    assert any(f.titulo == "Pintura externa de fachada não contemplada" and f.estimativa_risco_brl == 4800.0 for f in sem_report.achados)
+
+
+def test_diagnostic_interview_separates_and_recalibrates_false_positives() -> None:
+    wb = _sample_residential_workbook()
+    det_report = audit_deterministic(wb)
+    sem_report = SemanticAuditor().audit(wb, deterministic_report=det_report)
+
+    # Adiciona um erro comprovado GC1 para confirmar que NUNCA é descartado pela entrevista
+    erro_gc1 = AuditFinding(
+        id="F-999",
+        regra_codigo="DET-01",
+        titulo="Divergência aritmética comprovada",
+        descricao="Erro matemático objetivo.",
+        grau_certeza="GC1_ERRO_COMPROVADO",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC1_ERRO_COMPROVADO"],
+        severidade="critica",
+        evidencia_literal="10 * 100 != 1500",
+        estimativa_risco_brl=500.0,
+    )
+
+    all_findings = [erro_gc1] + det_report.achados + sem_report.achados
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview(wb.arquivo, all_findings, has_complementary_projects=False)
+
+    assert 3 <= len(session.perguntas) <= 6
+    assert any(f.id == "F-999" for f in session.erros_comprovados)
+    assert any(f.regra_codigo == "R12" for f in session.ambiguidades_contextuais)
+    assert any(f.regra_codigo == "R18" for f in session.ambiguidades_contextuais)
+
+    # Usuário responde em 1 clique: casa térrea, projetos preliminares, reforma interna/entulho próprio, padrão já existente
+    final_report = engine.apply_interview_answers(
+        session,
+        {
+            "Q01_TIPOLOGIA_OBRA": 0,  # Casa térrea nova -> descarta R12 (andaime)
+            "Q02_PROJETOS_COMPLEMENTARES": 1,  # Estimativa preliminar -> R03/R05 viram GC4
+            "Q03_CANTEIRO_LOGRADOURO_CURITIBA": 2,  # Reforma interna / entulho próprio -> descarta R01
+            "Q05_PADRAO_ENTRADA_EXISTENTE": 1,  # Padrão já existe -> descarta R18
+        },
+    )
+
+    dismissed_rules = {d.achado.regra_codigo for d in final_report.achados_descartados}
+    assert {"R01", "R12", "R18"}.issubset(dismissed_rules)
+    assert final_report.falsos_positivos_evitados >= 3
+
+    # GC1 permanece intacto no parecer final
+    assert any(f.id == "F-999" for f in final_report.achados_por_grau_certeza["Erro Comprovado na Planilha"])
+
+    # R03 e R05 foram reclassificados para GC4 (Risco Condicionado a Projeto Não Anexado)
+    gc4_rules = {f.regra_codigo for f in final_report.achados_por_grau_certeza["Risco Condicionado a Projeto Não Anexado"]}
+    assert "R03" in gc4_rules or "R05" in gc4_rules
+
+    # Todas as 4 categorias de grau de certeza estão presentes no agrupamento final
+    assert set(final_report.achados_por_grau_certeza.keys()) == set(CERTAINTY_LABELS.values())

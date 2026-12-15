@@ -1,0 +1,828 @@
+{
+  "schema_version": "1.0.0",
+  "metadata": {
+    "nome": "Base Lógica de Serviços — Auditoria Orçamentária Residencial (SINAPI-PR)",
+    "descricao": "Regras gerais de engenharia de custos, normas técnicas ABNT/NRs e parâmetros municipais de Curitiba/PR para auditoria pré-contrato e equalização de propostas em obras residenciais, sem hardcoding de falhas de obras específicas.",
+    "regiao_padrao": {
+      "uf": "PR",
+      "municipio": "Curitiba",
+      "referencia_sinapi_competencia": "03/2026"
+    },
+    "fontes_normativas": [
+      {
+        "codigo": "SINAPI-PR 03/2026",
+        "titulo": "Sistema Nacional de Pesquisa de Custos e Índices da Construção Civil — Referência 03/2026 (Paraná / Curitiba)",
+        "tipo": "tabela_referencia",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/SINAPI_Referência_2026_03.xlsx"
+      },
+      {
+        "codigo": "ABNT NBR 12721",
+        "titulo": "Avaliação de custos unitários de construção para incorporação imobiliária e outras disposições para condomínios edilícios",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "ABNT NBR 5410",
+        "titulo": "Instalações elétricas de baixa tensão",
+        "tipo": "norma_abnt",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/NBR-5410_Instalacoes_Eletricas_Baixa_Tensao.pdf"
+      },
+      {
+        "codigo": "NR-10",
+        "titulo": "Segurança em Instalações e Serviços em Eletricidade",
+        "tipo": "norma_regulamentadora",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/NR-10_Seguranca_Instalacoes_Eletricas.pdf"
+      },
+      {
+        "codigo": "NR-18",
+        "titulo": "Segurança e Saúde no Trabalho na Indústria da Construção",
+        "tipo": "norma_regulamentadora",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/NR-18_Condicoes_Seguranca_Construcao.pdf"
+      },
+      {
+        "codigo": "ABNT NBR 5626",
+        "titulo": "Sistemas prediais de água fria e água quente — Projeto, execução, operação e manutenção",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "ABNT NBR 8160",
+        "titulo": "Sistemas prediais de esgoto sanitário — Projeto e execução",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "ABNT NBR 9575 / NBR 9574",
+        "titulo": "Impermeabilização — Seleção, projeto e execução",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "ABNT NBR 6118",
+        "titulo": "Projeto de estruturas de concreto — Procedimento",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "ABNT NBR 15575",
+        "titulo": "Edificações habitacionais — Desempenho",
+        "tipo": "norma_abnt"
+      },
+      {
+        "codigo": "Acórdão TCU 2622/2013",
+        "titulo": "Parâmetros de referência para BDI em obras de edificações",
+        "tipo": "parametro_economico"
+      },
+      {
+        "codigo": "Decreto Municipal nº 2.397/2023 (Curitiba/PR)",
+        "titulo": "Regulamentação de Edificações e Parâmetros Construtivos do Município de Curitiba",
+        "tipo": "legislacao_municipal",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/Decreto_2397_2023_Regulamentacao_Edificacoes_Curitiba.pdf"
+      },
+      {
+        "codigo": "Lei Municipal nº 11.095/2004 (Curitiba/PR)",
+        "titulo": "Código de Obras e Posturas do Município de Curitiba",
+        "tipo": "legislacao_municipal",
+        "arquivo_referencia": "01 — Planilhas e Dados Ativos/Bases Normativas e Referências Oficiais (Knowledge Base)/Lei_11095_2004_Codigo_Obras_Posturas_Curitiba.pdf"
+      }
+    ]
+  },
+  "eap_residencial": [
+    {
+      "codigo": "01",
+      "nome": "Serviços Preliminares",
+      "fase_macro": "inicial",
+      "descricao": "Mobilização, tapume, placa de obra, barracão/áreas de vivência, ligações provisórias, locação da obra, demolições e remoção inicial de resíduos.",
+      "peso_tipico_min_pct": 2.0,
+      "peso_tipico_max_pct": 7.0,
+      "palavras_chave": [
+        "servicos preliminares",
+        "canteiro",
+        "tapume",
+        "placa de obra",
+        "ligacao provisoria",
+        "locacao",
+        "gabarito",
+        "demolicao",
+        "bota-fora",
+        "cacamba",
+        "area de vivencia"
+      ],
+      "normas_aplicaveis": ["NR-18", "Lei Municipal nº 11.095/2004 (Curitiba/PR)", "Decreto Municipal nº 2.397/2023 (Curitiba/PR)"]
+    },
+    {
+      "codigo": "02",
+      "nome": "Movimento de Terra e Fundações",
+      "fase_macro": "inicial",
+      "descricao": "Escavações, reaterro, compactação, bota-fora de solo, estacas, sapatas, blocos, vigas baldrame, lastro de concreto magro e impermeabilização de fundações.",
+      "peso_tipico_min_pct": 6.0,
+      "peso_tipico_max_pct": 14.0,
+      "palavras_chave": [
+        "movimento de terra",
+        "escavacao",
+        "reaterro",
+        "fundacao",
+        "fundacoes",
+        "infraestrutura",
+        "sapata",
+        "estaca",
+        "broca",
+        "baldrame",
+        "viga baldrame",
+        "lastro",
+        "concreto magro",
+        "impermeabilizacao baldrame"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 6118", "ABNT NBR 9575 / NBR 9574", "NR-18"]
+    },
+    {
+      "codigo": "03",
+      "nome": "Estrutura e Alvenaria",
+      "fase_macro": "inicial",
+      "descricao": "Superestrutura em concreto armado (pilares, vigas, lajes, fôrmas, armação, escoramento), alvenaria de vedação/estrutural, vergas, contravergas e encunhamento.",
+      "peso_tipico_min_pct": 18.0,
+      "peso_tipico_max_pct": 30.0,
+      "palavras_chave": [
+        "estrutura",
+        "superestrutura",
+        "pilar",
+        "viga",
+        "laje",
+        "forma",
+        "armacao",
+        "aco",
+        "concreto",
+        "alvenaria",
+        "bloco",
+        "tijolo",
+        "verga",
+        "contraverga",
+        "encunhamento"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 6118", "ABNT NBR 15575", "NR-18"]
+    },
+    {
+      "codigo": "04",
+      "nome": "Cobertura e Impermeabilizações",
+      "fase_macro": "intermediaria",
+      "descricao": "Estrutura de telhado, telhamento, cumeeiras, calhas, rufos, rincões, platibandas e impermeabilização de lajes, sacadas, banheiros e áreas molhadas.",
+      "peso_tipico_min_pct": 6.0,
+      "peso_tipico_max_pct": 13.0,
+      "palavras_chave": [
+        "cobertura",
+        "telhado",
+        "telha",
+        "madeiramento",
+        "estrutura metalica",
+        "cumeeira",
+        "calha",
+        "rufo",
+        "impermeabilizacao",
+        "manta asfaltica",
+        "argamassa polimerica"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 9575 / NBR 9574", "ABNT NBR 15575", "NR-18", "Lei Municipal nº 11.095/2004 (Curitiba/PR)"]
+    },
+    {
+      "codigo": "05",
+      "nome": "Instalações Hidrossanitárias e Pluviais",
+      "fase_macro": "intermediaria",
+      "descricao": "Água fria, água quente, esgoto sanitário, drenagem pluvial, reservatórios e acessórios, caixas de gordura/inspeção, louças e metais.",
+      "peso_tipico_min_pct": 7.0,
+      "peso_tipico_max_pct": 13.0,
+      "palavras_chave": [
+        "hidrossanitaria",
+        "hidraulica",
+        "agua fria",
+        "agua quente",
+        "esgoto",
+        "pluvial",
+        "tubo pvc",
+        "caixa dagua",
+        "reservatorio",
+        "caixa de gordura",
+        "caixa sifonada",
+        "louca",
+        "metal",
+        "bacia sanitaria",
+        "registro"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 5626", "ABNT NBR 8160"]
+    },
+    {
+      "codigo": "06",
+      "nome": "Instalações Elétricas e SPDA",
+      "fase_macro": "intermediaria",
+      "descricao": "Padrão de entrada, eletrodutos, caixas, fiação/cabos, quadro de distribuição (QDC), disjuntores, DR, DPS, aterramento, tomadas, interruptores e luminárias.",
+      "peso_tipico_min_pct": 6.0,
+      "peso_tipico_max_pct": 12.0,
+      "palavras_chave": [
+        "eletrica",
+        "eletroduto",
+        "cabo",
+        "fio",
+        "quadro de distribuicao",
+        "qdc",
+        "disjuntor",
+        "dr",
+        "idr",
+        "dps",
+        "aterramento",
+        "padrao de entrada",
+        "poste",
+        "tomada",
+        "interruptor",
+        "luminaria",
+        "spda"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 5410", "NR-10"]
+    },
+    {
+      "codigo": "07",
+      "nome": "Revestimentos, Forros e Pisos",
+      "fase_macro": "final",
+      "descricao": "Chapisco, emboço, reboco, revestimento cerâmico/porcelanato, contrapiso, regularização, soleiras, rodapés e forros de gesso/PVC/madeira.",
+      "peso_tipico_min_pct": 14.0,
+      "peso_tipico_max_pct": 24.0,
+      "palavras_chave": [
+        "revestimento",
+        "chapisco",
+        "emboco",
+        "reboco",
+        "contrapiso",
+        "regularizacao",
+        "piso",
+        "porcelanato",
+        "ceramica",
+        "azulejo",
+        "rodape",
+        "soleira",
+        "forro",
+        "gesso"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 15575", "ABNT NBR 12721"]
+    },
+    {
+      "codigo": "08",
+      "nome": "Esquadrias, Vidros e Ferragens",
+      "fase_macro": "final",
+      "descricao": "Portas, janelas, portões, contramarcos, batentes, guarnições, fechaduras, dobradiças, vidros temperados/comuns e acessórios de vedação.",
+      "peso_tipico_min_pct": 6.0,
+      "peso_tipico_max_pct": 13.0,
+      "palavras_chave": [
+        "esquadria",
+        "porta",
+        "janela",
+        "vitro",
+        "contramarco",
+        "batente",
+        "vidro",
+        "ferragem",
+        "fechadura",
+        "dobradica",
+        "portao"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 15575"]
+    },
+    {
+      "codigo": "09",
+      "nome": "Pintura e Acabamentos",
+      "fase_macro": "final",
+      "descricao": "Selador, fundo preparador, massa corrida/acrílica, textura, pintura interna, tetos, fachadas externas, esquadrias e arremates finais.",
+      "peso_tipico_min_pct": 5.0,
+      "peso_tipico_max_pct": 11.0,
+      "palavras_chave": [
+        "pintura",
+        "selador",
+        "fundo preparador",
+        "massa corrida",
+        "massa acrilica",
+        "tinta",
+        "latex",
+        "acrilica",
+        "textura",
+        "esmalte",
+        "verniz",
+        "fachada"
+      ],
+      "normas_aplicaveis": ["ABNT NBR 15575", "NR-18"]
+    },
+    {
+      "codigo": "10",
+      "nome": "Limpeza Final e Entrega",
+      "fase_macro": "final",
+      "descricao": "Limpeza grossa e fina de pisos, vidros, louças e metais, remoção final de entulho, desmobilização de canteiro e entrega técnica.",
+      "peso_tipico_min_pct": 0.5,
+      "peso_tipico_max_pct": 3.0,
+      "palavras_chave": [
+        "limpeza final",
+        "limpeza pos-obra",
+        "limpeza de obra",
+        "desmobilizacao",
+        "entrega",
+        "retirada de entulho"
+      ],
+      "normas_aplicaveis": ["NR-18", "Lei Municipal nº 11.095/2004 (Curitiba/PR)"]
+    }
+  ],
+  "graus_certeza": [
+    {
+      "nivel": 1,
+      "codigo": "GC1_ERRO_COMPROVADO",
+      "rotulo": "Erro Comprovado na Planilha",
+      "descricao": "Evidência matemática, dimensional, de fórmula, de código SINAPI ou de texto literal inequívoca extraída diretamente dos dados do orçamento."
+    },
+    {
+      "nivel": 2,
+      "codigo": "GC2_OMISSAO_PROVAVEL",
+      "rotulo": "Omissão Provável pelo Checklist R01–R18",
+      "descricao": "Ausência de serviço ou etapa mandatória, ou subdimensionamento evidente frente às regras gerais residenciais (R01–R18) e normas ABNT/NRs."
+    },
+    {
+      "nivel": 3,
+      "codigo": "GC3_DISTORCAO_COMERCIAL",
+      "rotulo": "Distorção Comercial / Tabelação",
+      "descricao": "Desvio comercial ou de estrutura de planilha, como BDI fora da faixa de referência, divergência entre BDI declarado e efetivo, duplicidade de itens, sobrepreço unitário frente ao SINAPI ou erro de relatório."
+    },
+    {
+      "nivel": 4,
+      "codigo": "GC4_RISCO_CONDICIONADO",
+      "rotulo": "Risco Condicionado a Projeto Não Anexado",
+      "descricao": "Premissa, dimensionamento ou solução construtiva cuja validação depende de projeto complementar, laudo ou confirmação contextual ainda não fornecida."
+    }
+  ],
+  "regras_ocultas_r01_r18": [
+    {
+      "id": "R01",
+      "nome": "Bota-fora, caçambas e gestão de resíduos da construção",
+      "disciplina": "Canteiro e Resíduos",
+      "eap_grupo_codigo": "01",
+      "normas_referencia": ["NR-18", "Lei Municipal nº 11.095/2004 (Curitiba/PR)"],
+      "condicao_verificacao": "Verificar presença e suficiência de transporte/destinação de entulho e bota-fora sempre que houver escavação, demolição, alvenaria ou revestimentos.",
+      "palavras_chave_presenca": ["bota-fora", "bota fora", "cacamba", "entulho", "residuo", "transporte de material", "aterro licenciado"],
+      "palavras_chave_gatilho": ["escavacao", "demolicao", "alvenaria", "reboco", "piso"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "O orçamento contempla caçambas estacionárias, carga, transporte e destinação final licenciada de todo o entulho e bota-fora da obra?"
+    },
+    {
+      "id": "R02",
+      "nome": "Ligações provisórias e instalações elétricas temporárias com DR/aterramento",
+      "disciplina": "Canteiro e Segurança",
+      "eap_grupo_codigo": "01",
+      "normas_referencia": ["NR-18", "NR-10", "ABNT NBR 5410"],
+      "condicao_verificacao": "Verificar previsão de água/energia provisórias, quadro provisório com proteção DR e aterramento e áreas de vivência mínimas em obras novas ou reformas de médio/grande porte.",
+      "palavras_chave_presenca": ["ligacao provisoria", "agua provisoria", "energia provisoria", "instalacao provisoria", "barrac", "area de vivencia", "sanitario provisorio"],
+      "palavras_chave_gatilho": ["canteiro", "fundacao", "alvenaria", "estrutura"],
+      "severidade": "media",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "As ligações provisórias de água e energia (incluindo quadro provisório com DR/aterramento conforme NR-18) estão incluídas no preço ou serão custeadas à parte?"
+    },
+    {
+      "id": "R03",
+      "nome": "Lastro de concreto magro ou brita sob fundações",
+      "disciplina": "Fundações",
+      "eap_grupo_codigo": "02",
+      "normas_referencia": ["ABNT NBR 6118"],
+      "condicao_verificacao": "Quando houver sapatas, blocos ou vigas baldrame, verificar previsão de lastro de concreto magro ou brita para regularização e proteção da armadura.",
+      "palavras_chave_presenca": ["lastro", "concreto magro", "regularizacao de fundo", "brita para lastro"],
+      "palavras_chave_gatilho": ["sapata", "bloco", "baldrame", "fundacao"],
+      "severidade": "media",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "O lastro de concreto magro sob sapatas, blocos e vigas baldrame está contemplado na composição de fundações?"
+    },
+    {
+      "id": "R04",
+      "nome": "Impermeabilização de vigas baldrame e fundações",
+      "disciplina": "Impermeabilização",
+      "eap_grupo_codigo": "02",
+      "normas_referencia": ["ABNT NBR 9575 / NBR 9574", "ABNT NBR 15575"],
+      "condicao_verificacao": "Sempre que existir viga baldrame ou alvenaria de embasamento em contato com solo, exigir impermeabilização (tinta asfáltica, argamassa polimérica ou emulsão) contra umidade ascendente.",
+      "palavras_chave_presenca": ["impermeabilizacao", "emulsao asfaltica", "neutrol", "argamassa polimerica", "tinta asfaltica", "manta asfaltica"],
+      "palavras_chave_gatilho": ["baldrame", "embasamento", "fundacao", "alvenaria"],
+      "severidade": "critica",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "Qual sistema de impermeabilização será aplicado sobre as vigas baldrame e primeiras fiadas de alvenaria para evitar umidade ascendente?"
+    },
+    {
+      "id": "R05",
+      "nome": "Fôrmas, escoramento e controle tecnológico de concreto",
+      "disciplina": "Estruturas",
+      "eap_grupo_codigo": "03",
+      "normas_referencia": ["ABNT NBR 6118", "NR-18"],
+      "condicao_verificacao": "Quando houver concreto estrutural (pilares, vigas, lajes, baldrames), verificar existência de fôrmas, escoramento compatível e, quando aplicável, controle tecnológico/ensaios.",
+      "palavras_chave_presenca": ["forma", "escoramento", "pontalete", "desmoldante", "controle tecnologico", "ensaio"],
+      "palavras_chave_gatilho": ["concreto", "pilar", "viga", "laje"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "Fôrmas, escoramento metálico/madeira e eventual ensaio de resistência do concreto estão inclusos ou faturados separadamente?"
+    },
+    {
+      "id": "R06",
+      "nome": "Encunhamento / aperto de alvenaria de vedação",
+      "disciplina": "Alvenaria",
+      "eap_grupo_codigo": "03",
+      "normas_referencia": ["ABNT NBR 15575"],
+      "condicao_verificacao": "Em obras com estrutura reticulada (vigas/lajes) e alvenaria de vedação, verificar previsão de encunhamento (argamassa expansiva, tijolo inclinado ou espuma/cunha conforme especificação).",
+      "palavras_chave_presenca": ["encunhamento", "aperto de alvenaria", "fixacao de alvenaria", "argamassa expansiva"],
+      "palavras_chave_gatilho": ["alvenaria de vedacao", "viga", "laje"],
+      "severidade": "media",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "O serviço de encunhamento da alvenaria sob vigas e lajes está incluso nas composições de alvenaria?"
+    },
+    {
+      "id": "R07",
+      "nome": "Vergas, contravergas e pingadeiras em vãos de esquadrias",
+      "disciplina": "Alvenaria e Esquadrias",
+      "eap_grupo_codigo": "03",
+      "normas_referencia": ["ABNT NBR 15575", "ABNT NBR 6118"],
+      "condicao_verificacao": "Sempre que existirem portas e janelas em alvenaria, verificar presença de vergas (sobre portas e janelas), contravergas (sob janelas) e pingadeiras/peitoris.",
+      "palavras_chave_presenca": ["verga", "contraverga", "pingadeira", "peitoril"],
+      "palavras_chave_gatilho": ["janela", "porta", "esquadria", "alvenaria"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "Vergas, contravergas e peitoris/pingadeiras para todos os vãos de portas e janelas estão previstos no orçamento?"
+    },
+    {
+      "id": "R08",
+      "nome": "Impermeabilização de áreas molhadas internas e sacadas",
+      "disciplina": "Impermeabilização",
+      "eap_grupo_codigo": "04",
+      "normas_referencia": ["ABNT NBR 9575 / NBR 9574", "ABNT NBR 15575"],
+      "condicao_verificacao": "Sempre que houver banheiros/box, lavanderia, cozinha ou sacadas/lajes descobertas, verificar impermeabilização de piso e rodapé/paredes molhadas.",
+      "palavras_chave_presenca": ["impermeabilizacao", "area molhada", "box", "banheiro", "argamassa polimerica", "manta asfaltica", "membrana acrilica"],
+      "palavras_chave_gatilho": ["banheiro", "bacia sanitaria", "chuveiro", "lavanderia", "sacada"],
+      "severidade": "critica",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "A impermeabilização das áreas molhadas (box de banheiros, lavanderia e eventuais sacadas/lajes) está contemplada com especificação de produto e altura de rodapé?"
+    },
+    {
+      "id": "R09",
+      "nome": "Cumeeiras, calhas, rufos e drenagem de cobertura em divisa",
+      "disciplina": "Cobertura",
+      "eap_grupo_codigo": "04",
+      "normas_referencia": ["ABNT NBR 15575", "Lei Municipal nº 11.095/2004 (Curitiba/PR)", "Decreto Municipal nº 2.397/2023 (Curitiba/PR)"],
+      "condicao_verificacao": "Quando houver telhamento ou laje de cobertura, verificar cumeeiras, calhas, rufos, rincões e condutores pluviais, observando a vedação de despejo de águas pluviais sobre imóveis vizinhos.",
+      "palavras_chave_presenca": ["cumeeira", "calha", "rufo", "rincao", "condutor pluvial", "pingadeira"],
+      "palavras_chave_gatilho": ["telha", "telhado", "cobertura", "platibanda"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "Cumeeiras, calhas, rufos e condutores de águas pluviais estão integralmente previstos (especialmente em eventuais paredes de divisa)?"
+    },
+    {
+      "id": "R10",
+      "nome": "Acessórios de reservatório de água potável",
+      "disciplina": "Instalações Hidrossanitárias",
+      "eap_grupo_codigo": "05",
+      "normas_referencia": ["ABNT NBR 5626"],
+      "condicao_verificacao": "Quando houver caixa d'água/reservatório, verificar torneira de boia, flanges/adaptadores, extravasor (ladrão), tubulação de limpeza, registros de manobra e base de apoio.",
+      "palavras_chave_presenca": ["boia", "extravasor", "flange", "registro de gaveta", "base para caixa", "barrilete"],
+      "palavras_chave_gatilho": ["caixa dagua", "caixa d'agua", "reservatorio"],
+      "severidade": "media",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "O item de reservatório inclui boia, flanges, extravasor, tubulação de limpeza, registros do barrilete e base de apoio?"
+    },
+    {
+      "id": "R11",
+      "nome": "Proteção elétrica normativa (QDC, DR <= 30 mA, DPS, aterramento e bitolas mínimas)",
+      "disciplina": "Instalações Elétricas",
+      "eap_grupo_codigo": "06",
+      "normas_referencia": ["ABNT NBR 5410", "NR-10"],
+      "condicao_verificacao": "Verificar existência de QDC dimensionado com espaço de reserva, dispositivo DR (<= 30 mA para áreas molhadas/externas), DPS, aterramento, seções mínimas (1,5 mm² iluminação; 2,5 mm² força/tomadas) e circuitos independentes para cargas > 10 A.",
+      "palavras_chave_presenca": ["quadro de distribuicao", "qdc", "dr", "idr", "diferencial residual", "dps", "protetor de surto", "aterramento", "haste de aterramento"],
+      "palavras_chave_gatilho": ["disjuntor", "cabo", "tomada", "ponto de luz", "eletroduto"],
+      "severidade": "critica",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "O quadro de distribuição contempla disjuntores padrão DIN com folga de reserva, dispositivos DR (<= 30 mA), DPS, aterramento e circuitos dedicados para chuveiros/cargas > 10 A conforme NBR 5410?"
+    },
+    {
+      "id": "R12",
+      "nome": "Andaimes, plataformas e proteções coletivas para trabalho em altura",
+      "disciplina": "Segurança do Trabalho",
+      "eap_grupo_codigo": "01",
+      "normas_referencia": ["NR-18"],
+      "condicao_verificacao": "Em sobrados, fachadas com altura > 3,0 m ou serviços em altura > 2,0 m (cobertura, reboco/pintura externa), verificar previsão de andaime fachadeiro/tubular, guarda-corpo e proteções periféricas.",
+      "palavras_chave_presenca": ["andaime", "plataforma", "guarda-corpo", "protecao periferica", "linha de vida", "bandeja"],
+      "palavras_chave_gatilho": ["fachada", "sobrado", "telhado", "cobertura", "pintura externa", "reboco externo"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "Locação, montagem e desmontagem de andaimes e proteções coletivas NR-18 para serviços em altura estão incluídos no orçamento?"
+    },
+    {
+      "id": "R13",
+      "nome": "Contrapiso e regularização de base para pisos",
+      "disciplina": "Revestimentos e Pisos",
+      "eap_grupo_codigo": "07",
+      "normas_referencia": ["ABNT NBR 15575"],
+      "condicao_verificacao": "Sempre que houver revestimento de piso (cerâmica, porcelanato, vinílico, laminado), verificar presença de contrapiso/regularização em unidade e área compatíveis com a área total de pisos.",
+      "palavras_chave_presenca": ["contrapiso", "regularizacao de piso", "lastro de piso"],
+      "palavras_chave_gatilho": ["porcelanato", "ceramica", "piso vinilico", "piso laminado", "revestimento de piso"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "O contrapiso/regularização está quantificado na unidade correta (m² ou m³ com espessura definida) para toda a área de pisos da obra?"
+    },
+    {
+      "id": "R14",
+      "nome": "Kits completos de esquadrias (contramarcos, vidros e ferragens)",
+      "disciplina": "Esquadrias",
+      "eap_grupo_codigo": "08",
+      "normas_referencia": ["ABNT NBR 15575", "SINAPI-PR 03/2026"],
+      "condicao_verificacao": "Quando houver portas e janelas, verificar se as composições incluem ou possuem itens complementares para contramarcos, batentes, guarnições, ferragens e vidros.",
+      "palavras_chave_presenca": ["vidro", "contramarco", "fechadura", "dobradica", "guarnicao", "batente", "ferragem"],
+      "palavras_chave_gatilho": ["porta", "janela", "esquadria", "vitro"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "Os itens de esquadrias incluem fornecimento e instalação de contramarcos, vidros, fechaduras, dobradiças e guarnições?"
+    },
+    {
+      "id": "R15",
+      "nome": "Preparo de superfície, selador e pintura completa (interna, tetos e fachadas)",
+      "disciplina": "Pintura",
+      "eap_grupo_codigo": "09",
+      "normas_referencia": ["ABNT NBR 15575"],
+      "condicao_verificacao": "Verificar presença de selador/fundo preparador, massa (quando aplicável) e cobertura completa de paredes internas, tetos e fachadas externas com quantitativos coerentes com a área de revestimentos.",
+      "palavras_chave_presenca": ["selador", "fundo preparador", "pintura externa", "pintura interna", "pintura de teto", "tinta acrilica", "textura"],
+      "palavras_chave_gatilho": ["reboco", "emboco", "gesso", "forro", "pintura"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "A etapa de pintura contempla fundo selador, massa e demãos completas em paredes internas, tetos e fachadas externas?"
+    },
+    {
+      "id": "R16",
+      "nome": "Limpeza fina pós-obra e entrega técnica",
+      "disciplina": "Entrega",
+      "eap_grupo_codigo": "10",
+      "normas_referencia": ["NR-18"],
+      "condicao_verificacao": "Verificar previsão de limpeza final da obra (pisos, esquadrias, vidros, louças e retirada de restos de canteiro) antes da entrega.",
+      "palavras_chave_presenca": ["limpeza final", "limpeza pos-obra", "limpeza de obra", "limpeza geral"],
+      "palavras_chave_gatilho": ["piso", "pintura", "louca", "esquadria"],
+      "severidade": "baixa",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "A limpeza fina pós-obra (incluindo vidros, pisos e louças) está incluída no valor contratado?"
+    },
+    {
+      "id": "R17",
+      "nome": "Caixa de gordura, caixas sifonadas/inspeção e separação de redes hidráulicas",
+      "disciplina": "Instalações Hidrossanitárias",
+      "eap_grupo_codigo": "05",
+      "normas_referencia": ["ABNT NBR 8160", "ABNT NBR 5626"],
+      "condicao_verificacao": "Verificar previsão de caixa de gordura para cozinha, caixas sifonadas/ralos, caixas de inspeção e correta separação de tubulações de água fria, esgoto sanitário e águas pluviais.",
+      "palavras_chave_presenca": ["caixa de gordura", "caixa de inspecao", "caixa sifonada", "ralo sifonado", "ventilacao"],
+      "palavras_chave_gatilho": ["esgoto", "cozinha", "pia", "banheiro", "pluvial"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": false,
+      "pergunta_negociacao_template": "Caixa de gordura, caixas de inspeção, caixas sifonadas e separação normativa entre esgoto sanitário e águas pluviais estão previstos?"
+    },
+    {
+      "id": "R18",
+      "nome": "Padrão de entrada de energia da concessionária e ramal predial",
+      "disciplina": "Instalações Elétricas",
+      "eap_grupo_codigo": "06",
+      "normas_referencia": ["ABNT NBR 5410", "NR-10"],
+      "condicao_verificacao": "Em edificações novas ou reformas com aumento de carga, verificar se há previsão completa de padrão de entrada (poste, caixa de medição, disjuntor geral, aterramento e ramal de alimentação).",
+      "palavras_chave_presenca": ["padrao de entrada", "poste", "caixa de medicao", "ramal de entrada", "entrada de energia", "copel"],
+      "palavras_chave_gatilho": ["quadro de distribuicao", "qdc", "eletrica", "fundacao"],
+      "severidade": "alta",
+      "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
+      "requer_entrevista_contextual": true,
+      "pergunta_negociacao_template": "O padrão de entrada de energia (poste, caixa de medição, aterramento e ramal até o QDC) está incluso no orçamento ou já existe instalado no lote?"
+    }
+  ],
+  "regras_deterministicas": [
+    {
+      "id": "DET-01",
+      "nome": "Integridade matemática e fórmulas",
+      "categoria": "matematica_formulas",
+      "descricao": "Recalcula Quantidade x Preço Unitário, subtotais por grupo e total geral, sinalizando divergências aritméticas e células de resumo/BDI sobrescritas por valores estáticos sem fórmula.",
+      "severidade": "critica",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["ABNT NBR 12721"]
+    },
+    {
+      "id": "DET-02",
+      "nome": "Consistência dimensional e faixa de preço unitário vs. SINAPI-PR",
+      "categoria": "dimensional_sinapi",
+      "descricao": "Confronta unidade do item com a unidade oficial do código SINAPI-PR e com palavras-chave do serviço (ex.: volume em m³ multiplicado por PU de m², concreto em m², laje em kg) e detecta desvios anômalos de ordem de grandeza frente ao custo unitário de referência SINAPI-PR.",
+      "severidade": "critica",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["SINAPI-PR 03/2026"]
+    },
+    {
+      "id": "DET-03",
+      "nome": "Códigos SINAPI repetidos/trocados e duplicidades de itens",
+      "categoria": "codigos_duplicidade",
+      "descricao": "Detecta uso do mesmo código SINAPI para descrições ou especificações incompatíveis na mesma planilha, bem como itens duplicados em etapas distintas.",
+      "severidade": "alta",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["SINAPI-PR 03/2026"]
+    },
+    {
+      "id": "DET-04",
+      "nome": "Erros de tipagem e auto-formatação de data do Excel",
+      "categoria": "tipagem_excel",
+      "descricao": "Identifica células de especificação técnica (bitolas, dimensões fracionárias, códigos) convertidas indevidamente para objetos datetime/data pelo Excel.",
+      "severidade": "alta",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["ABNT NBR 5410", "ABNT NBR 5626"]
+    },
+    {
+      "id": "DET-05",
+      "nome": "Vínculo entre memória de cálculo e planilha orçamentária",
+      "categoria": "vinculo_memoria",
+      "descricao": "Verifica divergências de quantitativos, ambientes zerados ou ausentes e fórmulas quebradas entre abas de memória de cálculo (inclusive ocultas) e a aba principal de orçamento.",
+      "severidade": "alta",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["ABNT NBR 12721"]
+    },
+    {
+      "id": "DET-06",
+      "nome": "Balanço elétrico aritmético (QDC, módulos DIN, NEMA, DR e DPS)",
+      "categoria": "eletrica_aritmetica",
+      "descricao": "Soma módulos DIN dos disjuntores, DR e DPS lançados contra a capacidade nominal do QDC (considerando reserva técnica), flagrando sobrecarga de quadro, mistura de padrão NEMA em quadro DIN e ausência de DR/DPS.",
+      "severidade": "critica",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["ABNT NBR 5410", "NR-10"]
+    },
+    {
+      "id": "DET-07",
+      "nome": "Exclusões literais em composições SINAPI",
+      "categoria": "exclusoes_literais",
+      "descricao": "Aplica expressões regulares sobre as descrições dos itens para identificar exclusões contratuais literais (ex.: NÃO INCLUSO, EXCLUSIVE, SEM VIDRO, SEM POSTE, SEM CONTRAMARCO) e checar se existe item compensatório no orçamento.",
+      "severidade": "alta",
+      "grau_certeza": "GC1_ERRO_COMPROVADO",
+      "normas_referencia": ["SINAPI-PR 03/2026"]
+    },
+    {
+      "id": "DET-08",
+      "nome": "Auditoria de BDI global, item a item e coerência com encargos sociais",
+      "categoria": "bdi_encargos",
+      "descricao": "Recalcula BDI global e BDI efetivo por item ((PU_com_BDI / PU_sem_BDI) - 1), alerta divergências acima de 0,5 p.p., verifica conformidade com a faixa referencial residencial (20% a 28%), detecta sobreposição de Administração Local e contradição entre regime Desonerado (CPRB) e Encargos Não Desonerados.",
+      "severidade": "alta",
+      "grau_certeza": "GC3_DISTORCAO_COMERCIAL",
+      "normas_referencia": ["Acórdão TCU 2622/2013", "SINAPI-PR 03/2026"]
+    },
+    {
+      "id": "DET-09",
+      "nome": "Reconstrução e conferência da Curva ABC (Pareto 80/15/5)",
+      "categoria": "curva_abc",
+      "descricao": "Reordena todos os itens por valor decrescente, recalcula faixas A (<=80%), B (<=95%) e C (>95%) e sinaliza divergências frente a eventual aba/relatório de Curva ABC fornecido.",
+      "severidade": "media",
+      "grau_certeza": "GC3_DISTORCAO_COMERCIAL",
+      "normas_referencia": ["ABNT NBR 12721"]
+    },
+    {
+      "id": "DET-10",
+      "nome": "Integridade estrutural de relatórios e composições próprias",
+      "categoria": "integridade_estrutural",
+      "descricao": "Detecta composições próprias zeradas (R$ 0,00), prefixos de código divergentes entre sintético e analítico e grupos de EAP com valor total mas sem subitens ('grupos fantasma').",
+      "severidade": "alta",
+      "grau_certeza": "GC3_DISTORCAO_COMERCIAL",
+      "normas_referencia": ["SINAPI-PR 03/2026"]
+    }
+  ],
+  "parametros_gerais": {
+    "bdi": {
+      "faixa_residencial_min_pct": 20.0,
+      "faixa_residencial_max_pct": 28.0,
+      "tolerancia_divergencia_item_pp": 0.5
+    },
+    "curva_abc": {
+      "faixa_a_limite_pct": 80.0,
+      "faixa_b_limite_pct": 95.0,
+      "faixa_c_limite_pct": 100.0
+    },
+    "sinapi_lookup": {
+      "desvio_preco_alerta_ratio_min": 0.5,
+      "desvio_preco_alerta_ratio_max": 1.6,
+      "abas_insumos": ["ISD", "ICD", "ISE"],
+      "abas_composicoes": ["CSD", "CCD", "CSE"],
+      "aba_analitico": "Analítico"
+    },
+    "equalizacao_jogo_planilha": {
+      "desvio_etapas_iniciais_alerta_pct": 20.0,
+      "desvio_etapas_finais_alerta_pct": -20.0
+    },
+    "eletrica_nbr5410": {
+      "secao_minima_iluminacao_mm2": 1.5,
+      "secao_minima_forca_tomadas_mm2": 2.5,
+      "corrente_circuito_independente_a": 10.0,
+      "dr_corrente_residual_max_ma": 30.0,
+      "reserva_minima_qdc_pct": 15.0
+    },
+    "regex_exclusoes_sinapi": [
+      "N[AÃ]O\\s+INCLUS[OA]S?",
+      "EXCLUSIVE\\b",
+      "SEM\\s+VIDROS?",
+      "SEM\\s+POSTES?",
+      "SEM\\s+CONTRAMARCOS?",
+      "SEM\\s+FORNECIMENTO",
+      "N[AÃ]O\\s+CONTEMPLA"
+    ],
+    "unidades_esperadas_por_servico": {
+      "concreto_estrutural": ["M3"],
+      "contrapiso": ["M2", "M3"],
+      "laje_premoldada": ["M2"],
+      "alvenaria": ["M2"],
+      "pintura": ["M2"],
+      "revestimento_piso_parede": ["M2"],
+      "cabo_eletroduto_tubo": ["M"],
+      "disjuntor_qdc_porta_janela": ["UN"]
+    }
+  },
+  "entrevista_diagnostica_camada_3_5": {
+    "min_perguntas": 3,
+    "max_perguntas": 6,
+    "perguntas": [
+      {
+        "id": "Q01_TIPOLOGIA_OBRA",
+        "tema": "Tipologia e altura da edificação",
+        "pergunta": "Qual é a tipologia principal desta obra?",
+        "opcoes": [
+          "Casa térrea nova (sem trabalho em altura > 3 m)",
+          "Sobrado / edificação com 2+ pavimentos (altura > 3 m)",
+          "Reforma ou ampliação em imóvel existente"
+        ],
+        "regras_impactadas": ["R02", "R12", "R18"],
+        "referencia_normativa": ["NR-18"],
+        "efeito_recalibracao": "Dispensa alertas de andaime fachadeiro em térreas simples; ativa exigências de NR-18 em sobrados e flexibiliza ligações/padrão existente em reformas."
+      },
+      {
+        "id": "Q02_PROJETOS_COMPLEMENTARES",
+        "tema": "Projetos complementares anexados",
+        "pergunta": "Quais projetos executivos (estrutural, elétrico, hidrossanitário) ou memorial descritivo fundamentaram os quantitativos desta planilha?",
+        "opcoes": [
+          "Todos os projetos complementares existem (mas não foram anexados)",
+          "Apenas projeto arquitetônico / estimativa preliminar",
+          "Memorial descritivo anexado junto com a planilha"
+        ],
+        "regras_impactadas": ["R03", "R05", "R11", "R17"],
+        "referencia_normativa": ["ABNT NBR 5410", "ABNT NBR 6118", "ABNT NBR 5626"],
+        "efeito_recalibracao": "Classifica lacunas de dimensionamento sem projeto anexado como GC4 (Risco Condicionado a Projeto Não Anexado) em vez de erro comprovado."
+      },
+      {
+        "id": "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
+        "tema": "Restrições de canteiro, tapume e entulho (Curitiba/PR)",
+        "pergunta": "Como funcionam o canteiro, tapume, placa de obra e caçambas de entulho no local?",
+        "opcoes": [
+          "Lote urbano em via pública (exige tapume, placa e caçamba fora do logradouro)",
+          "Condomínio fechado com regras próprias de acesso, horário e caçamba",
+          "Reforma interna rápida / retirada de entulho sob responsabilidade do proprietário"
+        ],
+        "regras_impactadas": ["R01", "R02"],
+        "referencia_normativa": ["Lei Municipal nº 11.095/2004 (Curitiba/PR)", "Decreto Municipal nº 2.397/2023 (Curitiba/PR)", "NR-18"],
+        "efeito_recalibracao": "Ajusta exigências de tapume, placa de obra, vedação de depósito em logradouro público e impacto logístico de condomínio."
+      },
+      {
+        "id": "Q04_DIVISA_AGUAS_PLUVIAIS_PASSEIO",
+        "tema": "Divisas, cobertura, drenagem pluvial e passeio público",
+        "pergunta": "A obra possui parede na divisa, intervenção em passeio/rebaixamento de guia ou contenção de terras?",
+        "opcoes": [
+          "Sim — há parede na divisa e/ou obra junto ao alinhamento predial",
+          "Não — edificação isolada com recuos em todas as divisas",
+          "Não sei informar / depende de verificação na Guia Amarela"
+        ],
+        "regras_impactadas": ["R09", "R17"],
+        "referencia_normativa": ["Decreto Municipal nº 2.397/2023 (Curitiba/PR)", "Lei Municipal nº 11.095/2004 (Curitiba/PR)"],
+        "efeito_recalibracao": "Ativa checagem prioritária de calha/platibanda em divisa, drenagem pluvial no lote e recomposição de passeio."
+      },
+      {
+        "id": "Q05_PADRAO_ENTRADA_EXISTENTE",
+        "tema": "Padrão de entrada de energia e ligações definitivas",
+        "pergunta": "O lote/imóvel já possui padrão de entrada de energia (Copel) e ligações de água/esgoto instalados e compatíveis com a carga prevista?",
+        "opcoes": [
+          "Não — precisa instalar padrão de entrada completo",
+          "Sim — já existe instalado e não precisa de adequação",
+          "Existe, mas precisará de aumento de carga / relocação"
+        ],
+        "regras_impactadas": ["R02", "R18"],
+        "referencia_normativa": ["ABNT NBR 5410", "NR-10"],
+        "efeito_recalibracao": "Descarta falso positivo de ausência de padrão de entrada quando o imóvel já possui entrada compatível."
+      },
+      {
+        "id": "Q06_SOLUCOES_ATIPICAS_REFORMA",
+        "tema": "Soluções aparentes ou restrições construtivas especiais",
+        "pergunta": "Há restrição física de obra (ex.: laje ou alvenaria estrutural que impede rasgos, exigindo instalações aparentes ou acabamento específico)?",
+        "opcoes": [
+          "Não — obra convencional sem restrições especiais",
+          "Sim — há restrições físicas (instalações aparentes / reforma restrita)",
+          "Não se aplica / a confirmar com o empreiteiro"
+        ],
+        "regras_impactadas": ["R06", "R11", "R15"],
+        "referencia_normativa": ["ABNT NBR 15575", "ABNT NBR 5410"],
+        "efeito_recalibracao": "Evita falsos positivos quando composições aparentes/atípicas decorrem de restrição física legítima da obra."
+      }
+    ]
+  }
+}

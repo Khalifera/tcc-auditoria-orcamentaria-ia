@@ -1,0 +1,20 @@
+# Ambientes e caches Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Arquivos temporários e variáveis locais
+.env
+.env.*
+*.tmp
+*.log
+
+# Planilhas/PDFs brutos de referência (o índice SQLite otimizado vai versionado em src/knowledge/cache/)
+01 — Planilhas e Dados Ativos/
+02 — Referências Sintéticas e Histórico (Apenas Testes)/

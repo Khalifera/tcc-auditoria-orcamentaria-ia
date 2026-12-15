@@ -1,0 +1,459 @@
+"""Testes unitários do Sprint 2 — Motor Determinístico (Camada 2: DET-01 a DET-10)."""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+
+import openpyxl
+import pytest
+
+from src.engine import DeterministicAuditor, audit_deterministic
+from src.ingestion import (
+    CellDateAnomaly,
+    NormalizedBudgetItem,
+    NormalizedDocumentSection,
+    NormalizedRow,
+    NormalizedSheet,
+    NormalizedWorkbook,
+    ingest_document,
+)
+from src.knowledge.loader import SinapiReferenceLoader
+
+
+@pytest.fixture(scope="module")
+def sinapi() -> SinapiReferenceLoader:
+    return SinapiReferenceLoader()
+
+
+@pytest.fixture(scope="module")
+def auditor(sinapi: SinapiReferenceLoader) -> DeterministicAuditor:
+    return DeterministicAuditor(sinapi_loader=sinapi, uf="PR", regime="sem_desoneracao")
+
+
+def test_clean_compliant_budget_zero_false_positives(
+    auditor: DeterministicAuditor,
+    sinapi: SinapiReferenceLoader,
+) -> None:
+    """Orçamento limpo, coerente com SINAPI-PR e BDI 25%, deve gerar 0 falsos positivos."""
+    ref = sinapi.lookup_code("104658", uf="PR", regime="sem_desoneracao")
+    assert ref is not None and ref.custo_unitario is not None
+    pu_sem = round(ref.custo_unitario, 2)
+    pu_com = round(pu_sem * 1.25, 2)
+
+    wb = NormalizedWorkbook(
+        arquivo="orcamento_limpo.xlsx",
+        tipo_arquivo="xlsx",
+        bdi_declarado_pct=25.0,
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                codigo="104658",
+                banco="SINAPI",
+                descricao=ref.descricao,
+                unidade=ref.unidade,
+                quantidade=20.0,
+                preco_unitario_sem_bdi=pu_sem,
+                preco_unitario_com_bdi=pu_com,
+                total_sem_bdi=round(20.0 * pu_sem, 2),
+                total_com_bdi=round(20.0 * pu_com, 2),
+                formulas={"total_sem_bdi": "=F2*G2", "total_com_bdi": "=F2*H2"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.1",
+                descricao="QUADRO DE DISTRIBUICAO DIN PARA 24 DISJUNTORES",
+                unidade="UN",
+                quantidade=1.0,
+                preco_unitario_sem_bdi=400.0,
+                preco_unitario_com_bdi=500.0,
+                total_sem_bdi=400.0,
+                total_com_bdi=500.0,
+                formulas={"total_sem_bdi": "=F3*G3", "total_com_bdi": "=F3*H3"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.2",
+                descricao="DISJUNTOR DIN MONOPOLAR 20A",
+                unidade="UN",
+                quantidade=8.0,
+                preco_unitario_sem_bdi=20.0,
+                preco_unitario_com_bdi=25.0,
+                total_sem_bdi=160.0,
+                total_com_bdi=200.0,
+                formulas={"total_sem_bdi": "=F4*G4", "total_com_bdi": "=F4*H4"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.3",
+                descricao="INTERRUPTOR DIFERENCIAL RESIDUAL IDR DR 30MA BIPOLAR",
+                unidade="UN",
+                quantidade=1.0,
+                preco_unitario_sem_bdi=160.0,
+                preco_unitario_com_bdi=200.0,
+                total_sem_bdi=160.0,
+                total_com_bdi=200.0,
+                formulas={"total_sem_bdi": "=F5*G5", "total_com_bdi": "=F5*H5"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.4",
+                descricao="DISPOSITIVO DE PROTECAO CONTRA SURTOS DPS 275V",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=80.0,
+                preco_unitario_com_bdi=100.0,
+                total_sem_bdi=160.0,
+                total_com_bdi=200.0,
+                formulas={"total_sem_bdi": "=F6*G6", "total_com_bdi": "=F6*H6"},
+            ),
+        ],
+    )
+
+    report = auditor.audit(wb)
+    assert report.achados == []
+    assert report.bdi_efetivo_global_pct == pytest.approx(25.0, abs=0.1)
+    assert report.curva_abc.total_geral > 0
+
+
+def test_det01_math_mismatch_and_static_formula_override(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det01.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="SERVICO A",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=100.0,
+                total_sem_bdi=1000.0,
+                formulas={"total_sem_bdi": "=E2*F2"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="SERVICO B",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=50.0,
+                total_sem_bdi=500.0,
+                formulas={"total_sem_bdi": "=E3*F3"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.3",
+                descricao="SERVICO C COM ERRO DE CONTA E SEM FORMULA",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=80.0,
+                total_sem_bdi=950.0,  # deveria ser 800.0 e sem fórmula
+                formulas={},
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    det01 = [f for f in report.achados if f.regra_codigo == "DET-01"]
+    assert len(det01) == 2
+    assert any("Divergência aritmética" in f.titulo for f in det01)
+    assert any("Valor estático" in f.titulo for f in det01)
+
+
+def test_det02_sinapi_unit_mismatch_and_price_anomaly(
+    auditor: DeterministicAuditor,
+    sinapi: SinapiReferenceLoader,
+) -> None:
+    ref = sinapi.lookup_code("104658", uf="PR", regime="sem_desoneracao")
+    assert ref is not None and ref.custo_unitario is not None
+
+    wb = NormalizedWorkbook(
+        arquivo="teste_det02.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            # Unidade errada (M3 em vez de M2 do SINAPI)
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                codigo="104658",
+                descricao="PISO PODOTATIL LANCADO EM M3",
+                unidade="M3",
+                quantidade=5.0,
+                preco_unitario_sem_bdi=ref.custo_unitario,
+                total_sem_bdi=round(5.0 * ref.custo_unitario, 2),
+            ),
+            # Subprecificação severa (10% do custo SINAPI)
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                codigo="104658",
+                descricao="PISO PODOTATIL SUBPRECIFICADO",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=round(ref.custo_unitario * 0.1, 2),
+                total_sem_bdi=round(10.0 * ref.custo_unitario * 0.1, 2),
+            ),
+            # Concretagem lançada em M2 sem código SINAPI
+            NormalizedBudgetItem(
+                item_numero="1.3",
+                descricao="CONCRETO USINADO FCK 25 MPA PARA PILARES",
+                unidade="M2",
+                quantidade=15.0,
+                preco_unitario_sem_bdi=480.0,
+                total_sem_bdi=7200.0,
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    det02 = [f for f in report.achados if f.regra_codigo == "DET-02"]
+    assert len(det02) == 3
+    assert all(f.severidade == "critica" for f in det02)
+
+
+def test_det03_swapped_code_and_duplicate_item(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det03.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                codigo="999001",
+                descricao="REGISTRO DE GAVETA BRUTO 3/4",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=80.0,
+                total_sem_bdi=160.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                codigo="999001",
+                descricao="ACABAMENTO CROMADO PARA CHUVEIRO",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=80.0,
+                total_sem_bdi=160.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="2.1",
+                codigo="999002",
+                descricao="PLACA DE OBRA EM CHAPA GALVANIZADA",
+                unidade="M2",
+                quantidade=3.0,
+                preco_unitario_sem_bdi=300.0,
+                total_sem_bdi=900.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="3.1",
+                codigo="999002",
+                descricao="PLACA DE OBRA EM CHAPA GALVANIZADA",
+                unidade="M2",
+                quantidade=3.0,
+                preco_unitario_sem_bdi=300.0,
+                total_sem_bdi=900.0,
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    det03 = [f for f in report.achados if f.regra_codigo == "DET-03"]
+    assert len(det03) == 2
+    assert any("incompatíveis" in f.titulo for f in det03)
+    assert any("duplicado" in f.titulo.lower() for f in det03)
+
+
+def test_det04_and_det05_date_anomaly_formula_error_and_decoupled_qty(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det04_05.xlsx",
+        tipo_arquivo="xlsx",
+        abas=[
+            NormalizedSheet(
+                nome="MEMORIA",
+                visivel=False,
+                sheet_state="hidden",
+                linhas=[NormalizedRow(linha_excel=2, valores=["Eletroduto", "#REF!"], formulas={1: "=A1/0"})],
+                celulas_com_data_suspeita=[
+                    CellDateAnomaly(
+                        aba="MEMORIA",
+                        celula="C2",
+                        linha=2,
+                        coluna=3,
+                        valor_iso="2026-04-03",
+                        contexto_linha="Eletroduto PVC",
+                    )
+                ],
+            )
+        ],
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="ITEM A",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=50.0,
+                total_sem_bdi=500.0,
+                formulas={"quantidade": "=MEMORIA!B2"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="ITEM B",
+                unidade="M2",
+                quantidade=20.0,
+                preco_unitario_sem_bdi=50.0,
+                total_sem_bdi=1000.0,
+                formulas={"quantidade": "=MEMORIA!B3"},
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.3",
+                descricao="ITEM C DESACOPLADO",
+                unidade="M2",
+                quantidade=15.0,
+                preco_unitario_sem_bdi=50.0,
+                total_sem_bdi=750.0,
+                formulas={},
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    assert any(f.regra_codigo == "DET-04" for f in report.achados)
+    det05 = [f for f in report.achados if f.regra_codigo == "DET-05"]
+    assert len(det05) == 2
+    assert any("#REF!" in f.titulo for f in det05)
+    assert any("desacoplado" in f.titulo.lower() for f in det05)
+
+
+def test_det06_electrical_overload_nema_and_missing_dr_dps(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det06.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="QUADRO DE DISTRIBUICAO DIN PARA 8 DISJUNTORES",
+                unidade="UN",
+                quantidade=1.0,
+                preco_unitario_sem_bdi=220.0,
+                total_sem_bdi=220.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="DISJUNTOR DIN MONOPOLAR 16A",
+                unidade="UN",
+                quantidade=8.0,
+                preco_unitario_sem_bdi=18.0,
+                total_sem_bdi=144.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.3",
+                descricao="DISJUNTOR NEMA BIPOLAR 40A",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=45.0,
+                total_sem_bdi=90.0,
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    det06 = [f for f in report.achados if f.regra_codigo == "DET-06"]
+    titulos = " | ".join(f.titulo for f in det06)
+    assert "Sobrecarga física" in titulos
+    assert "NEMA" in titulos
+    assert "DR" in titulos
+    assert "DPS" in titulos
+
+
+def test_det07_literal_exclusions_flagged_and_compensated(auditor: DeterministicAuditor) -> None:
+    wb_sem_comp = NormalizedWorkbook(
+        arquivo="teste_det07_falta.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="JANELA DE ALUMINIO CORRER (VIDROS NÃO INCLUSOS)",
+                unidade="M2",
+                quantidade=12.0,
+                preco_unitario_sem_bdi=450.0,
+                total_sem_bdi=5400.0,
+            )
+        ],
+    )
+    rep_falta = auditor.audit(wb_sem_comp)
+    assert any(f.regra_codigo == "DET-07" for f in rep_falta.achados)
+
+    wb_com_comp = NormalizedWorkbook(
+        arquivo="teste_det07_ok.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="JANELA DE ALUMINIO CORRER (VIDROS NÃO INCLUSOS)",
+                unidade="M2",
+                quantidade=12.0,
+                preco_unitario_sem_bdi=450.0,
+                total_sem_bdi=5400.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="VIDRO TEMPERADO INCOLOR 8MM FORNECIMENTO E INSTALACAO",
+                unidade="M2",
+                quantidade=12.0,
+                preco_unitario_sem_bdi=280.0,
+                total_sem_bdi=3360.0,
+            ),
+        ],
+    )
+    rep_ok = auditor.audit(wb_com_comp)
+    assert not any(f.regra_codigo == "DET-07" for f in rep_ok.achados)
+
+
+def test_det08_bdi_band_item_inflation_and_regime_contradiction(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det08.xlsx",
+        tipo_arquivo="xlsx",
+        bdi_declarado_pct=38.0,  # fora da faixa 20–28%
+        secoes_texto=[
+            NormalizedDocumentSection(
+                titulo="Cabeçalho",
+                conteudo="Regime: SINAPI COM DESONERAÇÃO (CPRB 4,5%) | Encargos Sociais: NÃO DESONERADO 112%",
+            )
+        ],
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="SERVICO COM BDI INFLADO",
+                unidade="M2",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=100.0,
+                preco_unitario_com_bdi=150.0,  # 50% efetivo vs 38% declarado
+                total_sem_bdi=1000.0,
+                total_com_bdi=1500.0,
+            )
+        ],
+    )
+    report = auditor.audit(wb)
+    det08 = [f for f in report.achados if f.regra_codigo == "DET-08"]
+    titulos = " | ".join(f.titulo for f in det08)
+    assert "fora da faixa" in titulos
+    assert "BDI efetivo do item" in titulos
+    assert "Contradição de regime" in titulos
+
+
+def test_det09_and_det10_curva_abc_zero_item_and_ghost_group(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "teste_det09_10.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "ORÇAMENTO"
+    ws.append(["Item", "Descrição", "Und", "Quant.", "Valor Unit", "Total"])
+    ws.append(["1", "GRUPO FANTASMA SEM SUBITENS", None, None, None, 15000.0])
+    ws.append(["2", "SERVICOS REGULARES", None, None, None, 10000.0])
+    ws.append(["2.1", "ITEM MAJORITARIO A", "M2", 100, 85.0, 8500.0])
+    ws.append(["2.2", "ITEM INTERMEDIARIO B", "M2", 20, 60.0, 1200.0])
+    ws.append(["2.3", "ITEM MENOR C", "UN", 10, 30.0, 300.0])
+    ws.append(["2.4", "COMPOSICAO PROPRIA ZERADA", "UN", 5, 0.0, 0.0])
+
+    ws_abc = wb.create_sheet("CURVA ABC")
+    ws_abc.append(["Item", "Descrição", "Total"])
+    ws_abc.append(["2.1", "ITEM MAJORITARIO A", 8500.0])
+    ws_abc.append(["2.2", "ITEM INTERMEDIARIO B", 1200.0])
+    wb.save(xlsx_path)
+
+    parsed = ingest_document(xlsx_path)
+    report = audit_deterministic(parsed)
+
+    assert report.curva_abc.total_geral == pytest.approx(10000.0)
+    assert report.curva_abc.itens[0].faixa == "A"
+    assert any(f.regra_codigo == "DET-09" for f in report.achados)
+
+    det10 = [f for f in report.achados if f.regra_codigo == "DET-10"]
+    assert len(det10) == 2
+    assert any("zerada" in f.titulo.lower() for f in det10)
+    assert any("fantasma" in f.titulo.lower() for f in det10)
