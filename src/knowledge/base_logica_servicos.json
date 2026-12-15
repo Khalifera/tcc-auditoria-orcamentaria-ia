@@ -542,7 +542,7 @@
       "eap_grupo_codigo": "04",
       "normas_referencia": ["ABNT NBR 9575 / NBR 9574", "ABNT NBR 15575"],
       "condicao_verificacao": "Sempre que houver banheiros/box, lavanderia, cozinha ou sacadas/lajes descobertas, verificar impermeabilização de piso e rodapé/paredes molhadas.",
-      "palavras_chave_presenca": ["impermeabilizacao", "area molhada", "box", "banheiro", "argamassa polimerica", "manta asfaltica", "membrana acrilica"],
+      "palavras_chave_presenca": ["impermeabilizacao", "argamassa polimerica", "manta asfaltica", "membrana acrilica", "manta liquida", "cristalizante"],
       "palavras_chave_gatilho": ["banheiro", "bacia sanitaria", "chuveiro", "lavanderia", "sacada"],
       "severidade": "critica",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",

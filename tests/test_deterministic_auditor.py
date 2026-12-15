@@ -457,3 +457,45 @@ def test_det09_and_det10_curva_abc_zero_item_and_ghost_group(tmp_path: Path) -> 
     assert len(det10) == 2
     assert any("zerada" in f.titulo.lower() for f in det10)
     assert any("fantasma" in f.titulo.lower() for f in det10)
+
+
+def test_det10_divergent_cnpj_and_det06_exact_qdc_count(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_cnpj_qdc.xlsx",
+        tipo_arquivo="xlsx",
+        abas=[
+            NormalizedSheet(nome="ORÇAMENTO", linhas=[NormalizedRow(linha_excel=1, valores=["CNPJ: 11.111.111/0001-11"])]),
+            NormalizedSheet(nome="BDI", linhas=[NormalizedRow(linha_excel=1, valores=["CNPJ: 22.222.222/0001-22"])]),
+        ],
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="QUADRO DE DISTRIBUICAO DIN PARA 12 DISJUNTORES",
+                unidade="UN",
+                quantidade=1.0,
+                preco_unitario_sem_bdi=250.0,
+                total_sem_bdi=250.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="DISJUNTOR DIN MONOPOLAR 20A",
+                unidade="UN",
+                quantidade=10.0,
+                preco_unitario_sem_bdi=20.0,
+                total_sem_bdi=200.0,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.3",
+                descricao="DISJUNTOR DIN BIPOLAR 40A",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=40.0,
+                total_sem_bdi=80.0,
+            ),
+        ],
+    )
+    report = auditor.audit(wb)
+    assert any(f.regra_codigo == "DET-10" and "CNPJ" in f.titulo for f in report.achados)
+    overload = next(f for f in report.achados if f.regra_codigo == "DET-06" and "Sobrecarga" in f.titulo)
+    assert "14 módulos DIN" in overload.descricao
+

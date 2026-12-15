@@ -140,6 +140,25 @@ def test_semantic_auditor_r01_r18_and_deduplication_with_layer_2() -> None:
     assert "R11" not in found_rules
 
 
+def test_r08_triggers_for_bathroom_without_waterproofing() -> None:
+    wb = NormalizedWorkbook(
+        arquivo="banheiro_sem_imperm.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="BACIA SANITARIA COM CAIXA ACOPLADA (BANHEIROS)",
+                unidade="UN",
+                quantidade=2.0,
+                preco_unitario_sem_bdi=500.0,
+                total_sem_bdi=1000.0,
+            )
+        ],
+    )
+    sem = SemanticAuditor().audit(wb)
+    assert any(f.regra_codigo == "R08" for f in sem.achados)
+
+
 def test_semantic_auditor_conflicts_and_memorial_cross_check() -> None:
     wb = NormalizedWorkbook(
         arquivo="conflitos.xlsx",

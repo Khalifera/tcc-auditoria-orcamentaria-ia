@@ -549,8 +549,7 @@ class DeterministicAuditor:
                 m = cap_re.search(desc)
                 if m:
                     qdc_capacity += int(m.group(1)) * qtd
-
-            if "disjuntor" in desc:
+            elif "disjuntor" in desc:
                 has_breakers = True
                 if "nema" in desc:
                     nema_items.append(item)
@@ -956,6 +955,33 @@ class DeterministicAuditor:
                             subitem_count += 1
 
                     _flush_group()
+
+        # Verificação documental genérica: múltiplos CNPJs divergentes no mesmo orçamento
+        cnpj_re = re.compile(r"\b\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}\b")
+        found_cnpjs: dict[str, set[str]] = defaultdict(set)
+        for sheet in wb.abas:
+            for row in sheet.linhas[:40]:
+                for val in row.valores:
+                    if val is None:
+                        continue
+                    for match in cnpj_re.findall(str(val)):
+                        found_cnpjs[match].add(sheet.nome)
+        for sec in wb.secoes_texto[:15]:
+            for match in cnpj_re.findall(sec.conteudo):
+                found_cnpjs[match].add(sec.titulo)
+        if len(found_cnpjs) >= 2:
+            detalhes = "; ".join(f"{cnpj} ({', '.join(sorted(origens))})" for cnpj, origens in sorted(found_cnpjs.items()))
+            add_finding(
+                regra_codigo="DET-10",
+                titulo="Divergência documental: múltiplos CNPJs no mesmo pacote orçamentário",
+                descricao=(
+                    f"Foram identificados {len(found_cnpjs)} CNPJs distintos entre as abas/documentos da proposta: {detalhes}."
+                ),
+                grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                severidade="media",
+                evidencia_literal=f"CNPJs divergentes: {detalhes}",
+                pergunta_negociacao="Qual é o CNPJ oficial da empresa contratada que emitirá o contrato e as notas fiscais da obra?",
+            )
 
 
 def audit_deterministic(
