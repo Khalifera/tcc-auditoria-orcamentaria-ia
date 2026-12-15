@@ -35,6 +35,7 @@ class NormalizedBudgetItem(BaseModel):
     preco_unitario_com_bdi: float | None = None
     total_sem_bdi: float | None = None
     total_com_bdi: float | None = None
+    bdi_item_pct: float | None = None
     grupo_origem: str | None = None
     aba_origem: str | None = None
     linha_origem: int | None = None

@@ -1053,6 +1053,63 @@ class DeterministicAuditor:
                     pergunta_negociacao="Alinhar o BDI efetivamente aplicado na planilha ao percentual declarado no resumo.",
                 )
 
+        # Auditoria de coluna explícita 'BDI (%)' por item (padrão Sienge/Volare/empreiteiros)
+        explicit_bdis = [(item, round(item.bdi_item_pct, 2)) for item in wb.itens if item.bdi_item_pct is not None and item.bdi_item_pct > 0]
+        if len(explicit_bdis) >= 3:
+            bdi_counts = Counter(b for _, b in explicit_bdis)
+            modal_bdi, _ = bdi_counts.most_common(1)[0]
+            if bdi_efetivo_global is None:
+                bdi_efetivo_global = modal_bdi
+
+            if bdi_decl is not None and abs(modal_bdi - bdi_decl) > bdi_cfg.tolerancia_divergencia_item_pp:
+                add_finding(
+                    regra_codigo="DET-08",
+                    titulo="Divergência entre BDI declarado na capa/resumo e BDI aplicado na planilha",
+                    descricao=(
+                        f"A capa/resumo declara BDI de {bdi_decl:.2f}%, mas a coluna BDI da planilha aplica "
+                        f"predominantemente {modal_bdi:.2f}% (diferença de {abs(modal_bdi - bdi_decl):.2f} p.p.)."
+                    ),
+                    grau_certeza="GC1_ERRO_COMPROVADO",
+                    severidade="alta",
+                    evidencia_literal=f"BDI capa/declarado={bdi_decl:.2f}% vs BDI modal planilha={modal_bdi:.2f}%",
+                    pergunta_negociacao="Esclarecer qual é o BDI contratual válido (o da capa ou o aplicado na coluna BDI da planilha).",
+                )
+            elif bdi_decl is None and (modal_bdi < bdi_cfg.faixa_residencial_min_pct or modal_bdi > bdi_cfg.faixa_residencial_max_pct):
+                add_finding(
+                    regra_codigo="DET-08",
+                    titulo="BDI aplicado na planilha fora da faixa referencial residencial",
+                    descricao=(
+                        f"A coluna BDI da planilha aplica predominantemente {modal_bdi:.2f}%, fora da faixa "
+                        f"referencial residencial ({bdi_cfg.faixa_residencial_min_pct:.0f}% a {bdi_cfg.faixa_residencial_max_pct:.0f}% — Acórdão TCU 2622/2013)."
+                    ),
+                    grau_certeza="GC3_DISTORCAO_COMERCIAL",
+                    severidade="alta" if modal_bdi > 35.0 else "media",
+                    evidencia_literal=f"BDI modal planilha={modal_bdi:.2f}%",
+                    pergunta_negociacao="Apresentar composição analítica do BDI aplicado na planilha.",
+                )
+
+            for item, item_bdi in explicit_bdis:
+                diff_pp = abs(item_bdi - modal_bdi)
+                if diff_pp > bdi_cfg.tolerancia_divergencia_item_pp:
+                    tot = _item_effective_total(item)
+                    custo_base = tot / (1.0 + item_bdi / 100.0) if tot > 0 else 0.0
+                    risk = abs(tot - custo_base * (1.0 + modal_bdi / 100.0)) if tot > 0 else None
+                    add_finding(
+                        regra_codigo="DET-08",
+                        titulo="BDI divergente/inflado em item específico frente ao padrão da planilha",
+                        descricao=(
+                            f"Item '{item.descricao}' aplica BDI de {item_bdi:.2f}% frente ao BDI padrão de "
+                            f"{modal_bdi:.2f}% nos demais itens (desvio de {diff_pp:.2f} p.p.)."
+                        ),
+                        grau_certeza="GC1_ERRO_COMPROVADO",
+                        severidade="alta",
+                        item_id=item.item_numero or item.codigo,
+                        aba_celula=_item_location(item),
+                        evidencia_literal=f"BDI item={item_bdi:.2f}% vs BDI padrão planilha={modal_bdi:.2f}%",
+                        estimativa_risco_brl=risk,
+                        pergunta_negociacao=f"Por que o item '{item.descricao}' aplica BDI de {item_bdi:.2f}% enquanto os demais itens usam {modal_bdi:.2f}%?",
+                    )
+
         # Contradição Desonerado x Não Desonerado no texto/abas
         all_text_chunks: list[str] = [s.conteudo for s in wb.secoes_texto]
         for sheet in wb.abas:

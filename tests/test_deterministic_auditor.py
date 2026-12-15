@@ -584,3 +584,32 @@ def test_mode_b_generic_dimensional_duplicates_exclusions_and_transparency(audit
     assert "Preços unitários divergentes" in titulos
     assert any(f.regra_codigo == "DET-07" for f in report.achados)
     assert any(f.regra_codigo == "DET-08" and "sem preços unitários" in f.titulo for f in report.achados)
+
+
+def test_indice_item_and_explicit_bdi_column_audit(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "proposta_sienge_bdi.xlsx"
+    wb = openpyxl.Workbook()
+    ws_capa = wb.active
+    ws_capa.title = "Proposta"
+    ws_capa.append(["Condições Gerais", "BDI único aplicado: 35%"])
+
+    ws_orc = wb.create_sheet("Orçamento")
+    ws_orc.append(["Índice", "Item", "Qtd.", "Unid.", "BDI (%)", "Vlr. unit. venda", "Total venda", "Taxas (R$)", "Total venda+taxas"])
+    ws_orc.append(["1", "Serviços Gerais", None, None, 49, None, 10000, 0, 10000])
+    ws_orc.append(["1.1", "Pintura acrílica interna", 100, "M2", 49, 50.0, 5000.0, 0, 5000.0])
+    ws_orc.append(["1.2", "Repintura forro", 50, "M2", 49, 40.0, 2000.0, 0, 2000.0])
+    ws_orc.append(["1.3", "Telha metálica termoacústica", 100, "M2", 72, 380.0, 38000.0, 0, 38000.0])
+    ws_orc.append(["1.4", "Limpeza final", 1, "VB", 49, 1500.0, 1500.0, 0, 1500.0])
+    wb.save(xlsx_path)
+
+    parsed = ingest_document(xlsx_path)
+    assert parsed.aba_orcamento_principal == "Orçamento"
+    assert len(parsed.itens) == 4
+    assert parsed.itens[2].bdi_item_pct == pytest.approx(72.0)
+
+    report = audit_deterministic(parsed)
+    det08 = [f for f in report.achados if f.regra_codigo == "DET-08"]
+    titulos = " | ".join(f.titulo for f in det08)
+    assert "capa/resumo e BDI aplicado na planilha" in titulos
+    assert "BDI divergente/inflado em item específico" in titulos
+

@@ -97,11 +97,13 @@ def _detect_column_map(header_cells: list[Any]) -> dict[str, int]:
         h = _norm_header(raw)
         if not h:
             continue
-        if h in {"item", "n", "no", "num", "numero"}:
+        if h in {"item", "n", "no", "num", "numero", "indice"}:
             if "item_numero" not in col_map:
                 col_map["item_numero"] = idx
             elif h == "item" and "descricao" not in col_map:
                 col_map["descricao"] = idx
+        elif h in {"bdi", "bdi %", "bdi pct"}:
+            col_map.setdefault("bdi_item_pct", idx)
         elif any(tok in h for tok in ("codigo", "cod ", "cod.", "sinapi")) or h == "cod":
             col_map.setdefault("codigo", idx)
         elif any(tok in h for tok in ("banco", "fonte", "base", "origem")):
@@ -127,7 +129,7 @@ def _detect_column_map(header_cells: list[Any]) -> dict[str, int]:
             else:
                 if "total_sem_bdi" not in col_map:
                     col_map["total_sem_bdi"] = idx
-                else:
+                elif "taxa" not in h:
                     col_map.setdefault("total_com_bdi", idx)
 
     # Recombina cabeçalhos partidos em células adjacentes (comum em PDFs exportados do Excel, ex.: 'To' + 'tal (R$)')
@@ -286,6 +288,11 @@ def _extract_items_from_sheet(
         pu_com = _parse_number(_get("preco_unitario_com_bdi"))
         tot_sem = _parse_number(_get("total_sem_bdi"))
         tot_com = _parse_number(_get("total_com_bdi"))
+        bdi_item_raw = _parse_number(_get("bdi_item_pct"))
+        if bdi_item_raw is not None:
+            bdi_item_pct = round(bdi_item_raw * 100.0, 4) if 0 < bdi_item_raw <= 1.0 else round(bdi_item_raw, 4)
+        else:
+            bdi_item_pct = None
         unidade_raw = _get("unidade")
         unidade = str(unidade_raw).strip().upper() if unidade_raw is not None and str(unidade_raw).strip() else None
         codigo_raw = _get("codigo")
@@ -326,6 +333,7 @@ def _extract_items_from_sheet(
                 preco_unitario_com_bdi=pu_com,
                 total_sem_bdi=tot_sem,
                 total_com_bdi=tot_com,
+                bdi_item_pct=bdi_item_pct,
                 grupo_origem=current_group,
                 aba_origem=sheet.nome,
                 linha_origem=row.linha_excel,
