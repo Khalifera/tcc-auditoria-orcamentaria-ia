@@ -261,3 +261,32 @@ def test_single_total_column_with_pu_com_bdi_maps_to_total_com_bdi(tmp_path: Pat
     assert wb.itens[0].total_com_bdi == pytest.approx(2500.0)
     assert wb.total_com_bdi_extraido == pytest.approx(6375.0)
 
+
+def test_schedule_sheet_bdi_factor_and_unlabelled_sinapi_column(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "cronograma_e_bdi_fator.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "ORÇAMENTO"
+    # Coluna 1 sem cabeçalho (códigos SINAPI), Coluna 2 chamada "Código" (mas trazendo 1.1, 1.2, 1.3)
+    ws.append([None, "Código", "Descrição", "Unidade", "Quantidade", "Valor Unitário", "Total sem BDI", "Total com BDI"])
+    ws.append([98445, "1.1", "TAPUME DE MADEIRA", "m²", 20.0, 120.0, 2400.0, 3073.20])
+    ws.append([90930, "1.2", "CONTRAPISO ACUSTICO", "m²", 50.0, 90.0, 4500.0, 5762.25])
+    ws.append([88485, "1.3", "FUNDO SELADOR ACRILICO", "m²", 100.0, 5.0, 500.0, 640.25])
+
+    ws_bdi = wb.create_sheet("BDI")
+    ws_bdi.append(["Imprevistos", 0.01])
+    ws_bdi.append(["BDI", 1.2805])
+
+    ws_crono = wb.create_sheet("CRONOGRAMA")
+    ws_crono.append(["Tarefa", "Início", "Término"])
+    ws_crono.append(["Serviços Preliminares", dt.date(2026, 6, 25), dt.date(2026, 7, 10)])
+    wb.save(xlsx_path)
+
+    res = ingest_document(xlsx_path)
+    assert res.bdi_declarado_pct == pytest.approx(28.05)
+    assert res.itens[0].codigo == "98445"
+    assert res.itens[0].item_numero == "1.1"
+    crono = next(s for s in res.abas if s.nome == "CRONOGRAMA")
+    assert crono.celulas_com_data_suspeita == []
+
+

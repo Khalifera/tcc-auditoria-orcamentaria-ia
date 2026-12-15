@@ -487,19 +487,34 @@ class DeterministicAuditor:
     # ------------------------------------------------------------------
     def _check_det05_memory_links_and_formula_errors(self, wb: NormalizedWorkbook, add_finding) -> None:
         for sheet in wb.abas:
+            errors_by_code: dict[str, list[str]] = defaultdict(list)
             for row in sheet.linhas:
                 for col_idx, val in enumerate(row.valores):
                     if isinstance(val, str) and val.strip().upper() in _EXCEL_ERRORS:
-                        add_finding(
-                            regra_codigo="DET-05",
-                            titulo=f"Erro de fórmula Excel ({val.strip().upper()}) detectado",
-                            descricao=f"A aba '{sheet.nome}' (linha {row.linha_excel}) contém o erro de fórmula '{val.strip().upper()}'.",
-                            grau_certeza="GC1_ERRO_COMPROVADO",
-                            severidade="critica",
-                            aba_celula=f"{sheet.nome}!L{row.linha_excel}C{col_idx + 1}",
-                            evidencia_literal=f"Valor='{val}' | Fórmula='{row.formulas.get(col_idx, '')}'",
-                            pergunta_negociacao=f"Corrigir a referência quebrada ({val.strip().upper()}) na aba '{sheet.nome}', linha {row.linha_excel}.",
-                        )
+                        err_code = val.strip().upper()
+                        errors_by_code[err_code].append(f"L{row.linha_excel}C{col_idx + 1}")
+
+            for err_code, coords in errors_by_code.items():
+                amostra = ", ".join(coords[:5]) + ("..." if len(coords) > 5 else "")
+                if len(coords) == 1:
+                    titulo = f"Erro de fórmula Excel ({err_code}) detectado"
+                    desc = f"A aba '{sheet.nome}' ({coords[0]}) contém o erro de fórmula '{err_code}'."
+                else:
+                    titulo = f"{len(coords)} erros de fórmula Excel ({err_code}) na aba '{sheet.nome}'"
+                    desc = (
+                        f"A aba '{sheet.nome}' apresenta {len(coords)} células com erro '{err_code}' "
+                        f"(ex.: {amostra}), indicando fórmulas quebradas ou referências inválidas."
+                    )
+                add_finding(
+                    regra_codigo="DET-05",
+                    titulo=titulo,
+                    descricao=desc,
+                    grau_certeza="GC1_ERRO_COMPROVADO",
+                    severidade="critica",
+                    aba_celula=f"{sheet.nome}!{coords[0]}",
+                    evidencia_literal=f"{len(coords)} ocorrência(s) de '{err_code}' em '{sheet.nome}' ({amostra})",
+                    pergunta_negociacao=f"Corrigir as referências quebradas ({err_code}) na aba '{sheet.nome}' ({amostra}).",
+                )
 
         if wb.tipo_arquivo == "xlsx" and len(wb.itens) >= 3:
             cross_sheet_qty = [

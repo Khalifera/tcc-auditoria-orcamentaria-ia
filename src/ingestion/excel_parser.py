@@ -166,17 +166,20 @@ def _extract_bdi_from_rows(rows: list[NormalizedRow]) -> float | None:
             match = pct_inline.search(text)
             if match:
                 parsed = _parse_number(match.group(1))
-                if parsed is not None and 0 < parsed <= 100:
-                    return parsed
+                if parsed is not None and 3.0 <= parsed <= 80.0:
+                    return round(parsed, 4)
             if bdi_pattern.search(text):
-                for offset in (1, 2):
+                for offset in (1, 2, 3):
                     if idx + offset < len(row.valores):
                         num = _parse_number(row.valores[idx + offset])
-                        if num is not None and num > 0:
-                            if num <= 1.0:
-                                return round(num * 100.0, 4)
-                            if num <= 100.0:
-                                return round(num, 4)
+                        if num is None or num <= 0:
+                            continue
+                        if 0.03 <= num <= 0.80:
+                            return round(num * 100.0, 4)
+                        if 1.03 <= num <= 1.80:
+                            return round((num - 1.0) * 100.0, 4)
+                        if 3.0 <= num <= 80.0:
+                            return round(num, 4)
     return None
 
 
@@ -205,6 +208,28 @@ def _extract_items_from_sheet(
 
     if best_score < 5 or "descricao" not in best_map:
         return [], -1, {}
+
+    # Detecta coluna de código SINAPI sem cabeçalho à esquerda quando a coluna 'Código' contém números de item (1.1, 2.3...)
+    mapped_cols = set(best_map.values())
+    if 0 not in mapped_cols and "codigo" in best_map and best_map["codigo"] > 0:
+        sample_rows = sheet.linhas[best_row_idx + 1 : best_row_idx + 40]
+        col0_sinapi_hits = 0
+        cod_dotted_hits = 0
+        cod_idx = best_map["codigo"]
+        for r in sample_rows:
+            if len(r.valores) > 0 and r.valores[0] is not None:
+                s0 = str(r.valores[0]).strip()
+                if s0.endswith(".0") and s0[:-2].isdigit():
+                    s0 = s0[:-2]
+                if s0.isdigit() and 4 <= len(s0) <= 7:
+                    col0_sinapi_hits += 1
+            if len(r.valores) > cod_idx and r.valores[cod_idx] is not None:
+                sc = str(r.valores[cod_idx]).strip()
+                if re.match(r"^\d+\.\d+(?:\.\d+)?$", sc):
+                    cod_dotted_hits += 1
+        if col0_sinapi_hits >= 3 and cod_dotted_hits >= 3:
+            best_map.setdefault("item_numero", cod_idx)
+            best_map["codigo"] = 0
 
     items: list[NormalizedBudgetItem] = []
     current_group: str | None = None
@@ -354,22 +379,27 @@ def parse_excel_workbook(path: Path | str) -> NormalizedWorkbook:
                     pruned_vals.append(_serialize_cell(cell_val))
 
                 row_context = " | ".join(row_context_parts[:4])
-                for orig_col in kept_cols:
-                    cell_val = row_vals[orig_col]
-                    if isinstance(cell_val, (dt.date, dt.datetime)):
-                        # Ignora linhas de metadados de data (ex.: "Data de emissão")
-                        if not any(tok in _norm_header(row_context) for tok in ("data", "emissao", "vigencia", "mes")):
-                            coord = f"{get_column_letter(orig_col + 1)}{r_idx}"
-                            date_anomalies.append(
-                                CellDateAnomaly(
-                                    aba=sheet_name,
-                                    celula=coord,
-                                    linha=r_idx,
-                                    coluna=orig_col + 1,
-                                    valor_iso=cell_val.isoformat(),
-                                    contexto_linha=row_context,
+                is_schedule_sheet = any(
+                    tok in _norm_header(sheet_name)
+                    for tok in ("cronograma", "calendario", "agenda", "gantt", "prazo", "medicao")
+                )
+                if not is_schedule_sheet:
+                    for orig_col in kept_cols:
+                        cell_val = row_vals[orig_col]
+                        if isinstance(cell_val, (dt.date, dt.datetime)):
+                            # Ignora linhas de metadados de data (ex.: "Data de emissão")
+                            if not any(tok in _norm_header(row_context) for tok in ("data", "emissao", "vigencia", "mes")):
+                                coord = f"{get_column_letter(orig_col + 1)}{r_idx}"
+                                date_anomalies.append(
+                                    CellDateAnomaly(
+                                        aba=sheet_name,
+                                        celula=coord,
+                                        linha=r_idx,
+                                        coluna=orig_col + 1,
+                                        valor_iso=cell_val.isoformat(),
+                                        contexto_linha=row_context,
+                                    )
                                 )
-                            )
 
                 clean_rows.append(
                     NormalizedRow(

@@ -499,3 +499,22 @@ def test_det10_divergent_cnpj_and_det06_exact_qdc_count(auditor: DeterministicAu
     overload = next(f for f in report.achados if f.regra_codigo == "DET-06" and "Sobrecarga" in f.titulo)
     assert "14 módulos DIN" in overload.descricao
 
+
+def test_det05_groups_repeated_formula_errors_per_sheet(auditor: DeterministicAuditor) -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_det05_agrupamento.xlsx",
+        tipo_arquivo="xlsx",
+        abas=[
+            NormalizedSheet(
+                nome="CRONOGRAMA",
+                linhas=[NormalizedRow(linha_excel=i, valores=[f"Tarefa {i}", "#NAME?", "#DIV/0!"]) for i in range(1, 21)],
+            )
+        ],
+    )
+    report = auditor.audit(wb)
+    det05 = [f for f in report.achados if f.regra_codigo == "DET-05"]
+    assert len(det05) == 2  # 1 consolidado para #NAME? + 1 consolidado para #DIV/0!
+    assert any("20 erros de fórmula Excel (#NAME?)" in f.titulo for f in det05)
+    assert any("20 erros de fórmula Excel (#DIV/0!)" in f.titulo for f in det05)
+
+
