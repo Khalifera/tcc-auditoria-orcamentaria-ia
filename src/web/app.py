@@ -69,7 +69,7 @@ def _validate_uploaded_file(path: Path, extension: str) -> None:
                     raise ValueError("O arquivo não possui assinatura PDF válida.")
         elif extension == ".csv":
             raw = path.read_bytes()
-            if b"\\x00" in raw:
+            if b"\x00" in raw:
                 raise ValueError("O CSV contém bytes nulos e parece ser um arquivo binário.")
             try:
                 text = raw.decode("utf-8-sig")
