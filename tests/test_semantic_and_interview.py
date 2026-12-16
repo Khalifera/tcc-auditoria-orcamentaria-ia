@@ -475,3 +475,37 @@ def test_non_applicable_decision_requires_auditable_reason() -> None:
     session = engine.prepare_interview("casa.xlsx", [finding])
     with pytest.raises(ValueError, match="mínimo de 20 caracteres"):
         engine.apply_interview_answers(session, {"FINDING:F-R09": "nao_aplicavel"})
+
+
+
+def test_generic_renovation_answer_does_not_automatically_dismiss_debris_finding() -> None:
+    finding = AuditFinding(
+        id="F-R01-CONDO", regra_codigo="R01", titulo="Retirada de entulho",
+        descricao="Possível ausência de transporte e destinação de resíduos.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="media", evidencia_literal="Serviços geradores de resíduos sem retirada localizada.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("reforma.xlsx", [finding])
+    report = engine.apply_interview_answers(session, {"Q03_CANTEIRO_LOGRADOURO_CURITIBA": 1})
+    assert report.achados_descartados == []
+    assert report.achados_finais[0].regra_codigo == "R01"
+
+
+def test_included_in_composition_requires_identification_of_composition() -> None:
+    finding = AuditFinding(
+        id="F-R04-COMP", regra_codigo="R04", titulo="Impermeabilização",
+        descricao="Possível ausência de impermeabilização de baldrame.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="alta", evidencia_literal="Baldrame previsto sem sistema impermeabilizante localizado.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("fundacao.xlsx", [finding])
+    report = engine.apply_interview_answers(session, {
+        "FINDING:F-R04-COMP": "incluido_em_composicao",
+        "FINDING_REASON:F-R04-COMP": "Item 2.4 inclui pintura asfáltica no baldrame.",
+    })
+    assert report.achados_finais == []
+    assert report.achados_descartados[0].justificativa_usuario.startswith("Item 2.4")
