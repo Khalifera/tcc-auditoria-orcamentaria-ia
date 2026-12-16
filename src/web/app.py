@@ -261,7 +261,10 @@ async def start_audit(
 def submit_interview_stateless(payload: StatelessInterviewPayload) -> dict:
     """Endpoint stateless (compatível com Vercel Serverless) para a Camada 3.5."""
     engine = DiagnosticInterviewEngine()
-    final_report = engine.apply_interview_answers(payload.interview_session, payload.answers)
+    try:
+        final_report = engine.apply_interview_answers(payload.interview_session, payload.answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"parecer_final": final_report.model_dump()}
 
 
