@@ -194,6 +194,11 @@ async def start_audit(
                 memorial_wb = ingest_document(mem_path)
         except (ValueError, zipfile.BadZipFile, OSError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="O arquivo é inválido ou não pôde ser processado. Verifique o formato e tente novamente.",
+            ) from exc
 
     if modo_forcado in {"MODO_A_ANALITICO", "MODO_B_SIMPLIFICADO"} and wb.triagem is not None:
         wb.triagem.modo = modo_forcado  # type: ignore[assignment]
@@ -378,6 +383,11 @@ async def equalize_uploaded_proposals(
                 )
         except (ValueError, zipfile.BadZipFile, OSError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Uma das propostas é inválida ou não pôde ser processada. Verifique os arquivos enviados.",
+            ) from exc
 
     try:
         eq_report = equalize_proposals(proposals)
