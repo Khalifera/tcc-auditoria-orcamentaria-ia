@@ -133,10 +133,16 @@ class DiagnosticInterviewEngine:
         ans_q01 = resolved_answers.get("Q01_TIPOLOGIA_OBRA", "").lower()
         # Tipologia isolada não comprova inexistência de serviço: térrea pode ter
         # trabalho em altura e reforma pode exigir novas instalações/alvenaria.
-        if "térrea" in ans_q01 or "terrea" in ans_q01:
+        if ("térrea" in ans_q01 or "terrea" in ans_q01) and "sem trabalho em altura" in ans_q01:
+            dismiss_rules["R12"] = (
+                "Q01_TIPOLOGIA_OBRA",
+                resolved_answers["Q01_TIPOLOGIA_OBRA"],
+                "A resposta informa obra térrea sem trabalho em altura superior a 3 m; o alerta de andaime fachadeiro não se aplica a esse cenário declarado.",
+            )
+        elif "térrea" in ans_q01 or "terrea" in ans_q01:
             condition_to_gc4_rules["R12"] = (
                 "Q01_TIPOLOGIA_OBRA",
-                "Edificação térrea informada; altura real dos serviços e necessidade de proteção devem ser verificadas.",
+                "Edificação térrea informada, mas a altura real dos serviços e a necessidade de proteção ainda precisam ser verificadas.",
             )
         elif "reforma" in ans_q01:
             for r_id in ("R02", "R06", "R07"):
