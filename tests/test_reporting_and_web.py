@@ -38,7 +38,7 @@ def test_web_index_and_health() -> None:
 
     r_idx = client.get("/")
     assert r_idx.status_code == 200
-    assert "Entrevista Diagnóstica Pré-Parecer" in r_idx.text
+    assert "Entrevista Diagnóstica Adaptativa" in r_idx.text
     assert "Modo A" in r_idx.text and "Modo B" in r_idx.text
 
 
