@@ -368,6 +368,20 @@
           table.appendChild(tbody);
           cont.appendChild(table);
         }
+        if (rep.achados_descartados?.length) {
+          cont.appendChild(el('h3', 'Apontamentos retirados do risco — com justificativa'));
+          cont.appendChild(el('p', 'Estes itens não compõem o risco total, mas permanecem registrados para rastreabilidade da auditoria.'));
+          for (const discarded of rep.achados_descartados) {
+            const box = el('div', undefined, 'q-box');
+            box.appendChild(el('strong', discarded.achado.titulo));
+            box.appendChild(el('small', 'Regra ' + discarded.achado.regra_codigo + ' • ' + discarded.resposta_usuario));
+            box.appendChild(el('p', discarded.motivo_descarte));
+            if (discarded.justificativa_usuario) {
+              box.appendChild(el('p', 'Justificativa informada: ' + discarded.justificativa_usuario));
+            }
+            cont.appendChild(box);
+          }
+        }
         document.getElementById('finalCard').classList.remove('hidden');
       } catch (error) {
         alert('Não foi possível consolidar o parecer: ' + error.message);
