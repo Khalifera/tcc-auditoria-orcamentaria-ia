@@ -127,28 +127,19 @@ class DiagnosticInterviewEngine:
         condition_to_gc4_rules: dict[str, tuple[str, str]] = {}
 
         ans_q01 = resolved_answers.get("Q01_TIPOLOGIA_OBRA", "").lower()
+        # Tipologia isolada não comprova inexistência de serviço: térrea pode ter
+        # trabalho em altura e reforma pode exigir novas instalações/alvenaria.
         if "térrea" in ans_q01 or "terrea" in ans_q01:
-            dismiss_rules["R12"] = (
+            condition_to_gc4_rules["R12"] = (
                 "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Obra térrea sem trabalho em altura > 3 m dispensa andaime fachadeiro.",
+                "Edificação térrea informada; altura real dos serviços e necessidade de proteção devem ser verificadas.",
             )
         elif "reforma" in ans_q01:
-            dismiss_rules["R02"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma em imóvel existente já dispõe de ligações de água e energia.",
-            )
-            dismiss_rules["R06"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma/manutenção sem construção de nova alvenaria estrutural dispensa encunhamento sob vigas/lajes.",
-            )
-            dismiss_rules["R07"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma em vãos já existentes dispensa execução de novas vergas e contravergas em alvenaria.",
-            )
+            for r_id in ("R02", "R06", "R07"):
+                condition_to_gc4_rules[r_id] = (
+                    "Q01_TIPOLOGIA_OBRA",
+                    "Reforma/ampliação informada; confirmar quais instalações, paredes e vãos serão efetivamente executados.",
+                )
 
         ans_q02 = resolved_answers.get("Q02_PROJETOS_COMPLEMENTARES", "").lower()
         if "estimativa preliminar" in ans_q02 or "não foram anexados" in ans_q02 or "nao foram anexados" in ans_q02:
@@ -163,15 +154,11 @@ class DiagnosticInterviewEngine:
             dismiss_rules["R01"] = (
                 "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
                 resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
-                "Retirada de entulho confirmada sob responsabilidade do proprietário / reforma interna rápida.",
+                "O usuário informou que a retirada de entulho será responsabilidade do proprietário; confirmar essa obrigação no contrato.",
             )
-            dismiss_rules.setdefault(
-                "R02",
-                (
-                    "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
-                    resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
-                    "Canteiro de reforma interna dispensa instalações provisórias de lote vazio.",
-                ),
+            condition_to_gc4_rules["R02"] = (
+                "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
+                "Reforma interna informada; verificar se há necessidade de quadro/instalação temporária, sem presumir dispensa.",
             )
 
         ans_q04 = resolved_answers.get("Q04_DIVISA_AGUAS_PLUVIAIS_PASSEIO", "").lower()
