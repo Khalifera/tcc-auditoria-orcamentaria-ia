@@ -144,6 +144,11 @@ class StatelessInterviewPayload(BaseModel):
     answers: dict[str, str | int]
 
 
+class InterviewFollowupsPayload(BaseModel):
+    interview_session: InterviewSession
+    answers: dict[str, str | int]
+
+
 class StatelessExportHtmlPayload(BaseModel):
     workbook: NormalizedWorkbook
     det_report: DeterministicAuditReport
@@ -255,6 +260,14 @@ async def start_audit(
             "interview_session": session.model_dump(),
         },
     }
+
+
+@app.post("/api/audit/interview/followups")
+def interview_followups(payload: InterviewFollowupsPayload) -> dict:
+    """Retorna perguntas condicionais antes da consolidação do parecer."""
+    engine = DiagnosticInterviewEngine()
+    questions = engine.build_follow_up_questions(payload.interview_session, payload.answers)
+    return {"perguntas": [q.model_dump() for q in questions]}
 
 
 @app.post("/api/audit/interview")
