@@ -286,8 +286,13 @@ def test_diagnostic_interview_separates_and_recalibrates_false_positives() -> No
     )
 
     dismissed_rules = {d.achado.regra_codigo for d in final_report.achados_descartados}
-    assert {"R01", "R12", "R18"}.issubset(dismissed_rules)
-    assert final_report.falsos_positivos_evitados >= 3
+    assert {"R01", "R18"}.issubset(dismissed_rules)
+    assert "R12" not in dismissed_rules
+    assert any(
+        f.regra_codigo == "R12" and f.grau_certeza == "GC4_RISCO_CONDICIONADO"
+        for f in final_report.achados_finais
+    )
+    assert final_report.falsos_positivos_evitados >= 2
 
     # GC1 permanece intacto no parecer final
     assert any(f.id == "F-999" for f in final_report.achados_por_grau_certeza["Erro Comprovado na Planilha"])
@@ -337,7 +342,38 @@ def test_diagnostic_interview_renovation_dismisses_new_build_rules() -> None:
     session = engine.prepare_interview("reforma.pdf", findings, has_complementary_projects=False)
     final_report = engine.apply_interview_answers(session, {"Q01_TIPOLOGIA_OBRA": 2})  # Reforma / ampliação
     dismissed_ids = {d.achado.regra_codigo for d in final_report.achados_descartados}
-    assert dismissed_ids == {"R02", "R06", "R07"}
-    assert final_report.falsos_positivos_evitados == 3
-    assert final_report.achados_finais == []
+    assert dismissed_ids == set()
+    remaining = {f.regra_codigo for f in final_report.achados_finais}
+    assert remaining == {"R02", "R06", "R07"}
+    assert all(f.grau_certeza == "GC4_RISCO_CONDICIONADO" for f in final_report.achados_finais)
+    assert final_report.falsos_positivos_evitados == 0
 
+
+
+def test_checklist_marks_absence_as_probable_not_confirmed_and_accepts_equivalents() -> None:
+    wb = NormalizedWorkbook(
+        arquivo="teste_equivalencias.xlsx",
+        tipo_arquivo="xlsx",
+        itens=[
+            NormalizedBudgetItem(
+                item_numero="1.1",
+                descricao="ESCAVAÇÃO MANUAL DE VALA PARA FUNDAÇÃO",
+                unidade="M3",
+                quantidade=4,
+                total_sem_bdi=400,
+            ),
+            NormalizedBudgetItem(
+                item_numero="1.2",
+                descricao="PINTURA ASFÁLTICA NO BALDRAME",
+                unidade="M2",
+                quantidade=20,
+                total_sem_bdi=600,
+            ),
+        ],
+    )
+    report = SemanticAuditor().audit(wb)
+    assert not any(f.regra_codigo == "R04" for f in report.achados)
+    r01 = [f for f in report.achados if f.regra_codigo == "R01"]
+    assert r01
+    assert all(f.status_verificacao == "omissao_provavel" for f in r01)
+    assert all(f.grau_certeza != "GC1_ERRO_COMPROVADO" for f in r01)
