@@ -565,7 +565,32 @@ class SinapiReferenceLoader:
         unit_key = (unidade or "").strip().upper()
         candidates: list[dict[str, Any]] = []
         for sheet in sheets:
-            for item in self._load_sheet_for_uf(sheet, uf).values():
+            if self._has_sqlite_for_uf(uf):
+                conn = sqlite3.connect(f"file:{self.sqlite_path}?mode=ro", uri=True)
+                try:
+                    rows = conn.execute(
+                        """SELECT codigo, tipo, aba, regime, uf, localidade, competencia,
+                                  grupo_ou_classificacao, descricao, unidade, custo_unitario, origem_preco_ou_as
+                           FROM sinapi_itens WHERE aba = ? AND uf = ?""",
+                        (sheet, uf.strip().upper()),
+                    ).fetchall()
+                finally:
+                    conn.close()
+                sheet_items = []
+                for row in rows:
+                    extra = row[11]
+                    if row[1] == "composicao" and extra is not None:
+                        extra = _to_float(extra)
+                    sheet_items.append(SinapiItem(
+                        codigo=row[0], tipo=row[1], aba=row[2], regime=row[3], uf=row[4],
+                        localidade=row[5], competencia=row[6], grupo_ou_classificacao=row[7],
+                        descricao=row[8], unidade=row[9], custo_unitario=row[10],
+                        origem_preco_ou_as=extra,
+                    ))
+            else:
+                sheet_items = list(self._load_sheet_for_uf(sheet, uf).values())
+
+            for item in sheet_items:
                 candidate = _normalize_description(item.descricao)
                 query_tokens, candidate_tokens = set(query.split()), set(candidate.split())
                 if not query_tokens or not candidate_tokens:
