@@ -38,7 +38,7 @@ def test_duplicate_financial_findings_are_not_summed_twice() -> None:
 
 
 def test_unknown_eap_item_is_not_forced_into_first_group() -> None:
-    item = NormalizedBudgetItem(descricao="SERVIÇO ESPECIALIZADO SEM CORRESPONDÊNCIA NO DICIONÁRIO")
+    item = NormalizedBudgetItem(descricao="QZXV-91827 UNIDADE EXOTICA SEM MATCH")
     classified = EAPClassifier().classify_item(item)
     assert classified.status_classificacao == "nao_classificado"
     assert classified.eap_codigo is None
