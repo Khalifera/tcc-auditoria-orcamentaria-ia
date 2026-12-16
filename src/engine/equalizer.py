@@ -232,10 +232,10 @@ class MultiProposalEqualizer:
                     etapas_eap=etapas_rows,
                     jogo_planilha=JogoPlanilhaAnalysis(
                         participacao_inicial_pct=round(part_inicial, 2),
-                        referencia_inicial_pct=round(ref_inicial, 2),
+                        referencia_inicial_pct=round(peer_initial, 2),
                         desvio_inicial_relativo_pct=desvio_ini,
                         participacao_final_pct=round(part_final, 2),
-                        referencia_final_pct=round(ref_final, 2),
+                        referencia_final_pct=round(peer_final, 2),
                         desvio_final_relativo_pct=desvio_fim,
                         jogo_de_planilha_detectado=is_jp,
                         nivel_conclusao="sinal_preliminar" if is_jp else "sem_sinal",
