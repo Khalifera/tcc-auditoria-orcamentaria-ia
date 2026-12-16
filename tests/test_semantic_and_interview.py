@@ -15,6 +15,7 @@ from src.engine import (
     audit_deterministic,
 )
 from src.ingestion import NormalizedBudgetItem, NormalizedDocumentSection, NormalizedWorkbook
+from src.engine.equalizer import _deduplicated_risk_total
 
 
 class _MockLLMClient:
@@ -377,3 +378,46 @@ def test_checklist_marks_absence_as_probable_not_confirmed_and_accepts_equivalen
     assert r01
     assert all(f.status_verificacao == "omissao_provavel" for f in r01)
     assert all(f.grau_certeza != "GC1_ERRO_COMPROVADO" for f in r01)
+
+
+
+def test_interview_allows_human_confirmation_and_non_applicability_per_finding() -> None:
+    finding = AuditFinding(
+        id="F-R12",
+        regra_codigo="R12",
+        titulo="Possível omissão de proteção coletiva",
+        descricao="Há serviço em altura sem item correspondente.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="alta",
+        evidencia_literal="Reboco externo sem andaime localizado.",
+        estimativa_risco_brl=1200.0,
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("fachada.xlsx", [finding])
+
+    confirmed = engine.apply_interview_answers(session, {"FINDING:F-R12": "omissao_confirmada"})
+    assert confirmed.achados_finais[0].grau_certeza == "GC1_ERRO_COMPROVADO"
+    assert confirmed.achados_finais[0].status_verificacao == "omissao_confirmada"
+
+    not_applicable = engine.apply_interview_answers(session, {"FINDING:F-R12": "nao_aplicavel"})
+    assert not_applicable.achados_finais == []
+    assert not_applicable.achados_descartados[0].achado.status_verificacao == "nao_aplicavel"
+    assert not_applicable.falsos_positivos_evitados == 1
+
+
+def test_equalizer_deduplicates_same_rule_and_item_even_with_different_wording() -> None:
+    first = AuditFinding(
+        id="F-1", regra_codigo="R11", titulo="Ausência de DR",
+        descricao="Proteção diferencial não localizada.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="alta", item_id="3.2",
+        evidencia_literal="Quadro elétrico sem dispositivo DR.", estimativa_risco_brl=900.0,
+    )
+    duplicate = first.model_copy(update={
+        "id": "F-2", "titulo": "Proteção elétrica incompleta",
+        "evidencia_literal": "Quadro sem DR, conforme checklist.",
+        "estimativa_risco_brl": 1100.0,
+    })
+    assert _deduplicated_risk_total([first, duplicate]) == pytest.approx(1100.0)
