@@ -204,6 +204,7 @@ class SemanticAuditor:
             aba_celula: str | None = None,
             estimativa_risco_brl: float | None = None,
             pergunta_negociacao: str | None = None,
+            status_verificacao: str = "informacao_insuficiente",
         ) -> None:
             nonlocal counter
             counter += 1
@@ -222,6 +223,7 @@ class SemanticAuditor:
                     estimativa_risco_brl=round(estimativa_risco_brl, 2) if estimativa_risco_brl is not None else None,
                     pergunta_negociacao=pergunta_negociacao,
                     camada_origem="CAMADA_3_SEMANTICA",
+                    status_verificacao=status_verificacao,
                 )
             )
 
@@ -290,7 +292,8 @@ class SemanticAuditor:
             if not triggered:
                 continue
 
-            present = _has_any(all_item_text, regra.palavras_chave_presenca)
+            presence_terms = regra.palavras_chave_presenca + regra.palavras_chave_equivalentes
+            present = _has_any(all_item_text, presence_terms)
             if not present:
                 add_finding(
                     regra_codigo=regra.id,
@@ -303,6 +306,7 @@ class SemanticAuditor:
                         f"porém nenhum item corresponde a ({', '.join(regra.palavras_chave_presenca[:4])})."
                     ),
                     pergunta_negociacao=regra.pergunta_negociacao_template,
+                    status_verificacao="omissao_provavel",
                 )
 
     def _check_semantic_conflicts(self, wb: NormalizedWorkbook, add_finding) -> None:
@@ -400,8 +404,9 @@ class SemanticAuditor:
                         f"O Memorial Descritivo ({memorial.arquivo}) exige explicitamente elemento associado a "
                         f"'{regra.nome}' ({regra.id}), mas o item não foi localizado na planilha orçamentária."
                     ),
-                    grau_certeza="GC1_ERRO_COMPROVADO",
+                    grau_certeza="GC2_OMISSAO_PROVAVEL",
                     severidade="alta",
                     evidencia_literal=f"Presente no Memorial '{memorial.arquivo}' e ausente na planilha '{wb.arquivo}' (regra {regra.id})",
+                    status_verificacao="omissao_provavel",
                     pergunta_negociacao=f"O Memorial Descritivo prevê '{regra.nome}', porém o item não consta na planilha. Ele será incluído sem aditivo?",
                 )
