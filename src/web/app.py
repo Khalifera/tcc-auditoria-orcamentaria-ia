@@ -157,14 +157,6 @@ class StatelessExportXlsxPayload(BaseModel):
     eap_report: EAPClassificationReport
 
 
-async def _save_upload_temp(upload: UploadFile, target_dir: Path) -> Path:
-    filename = Path(upload.filename or "arquivo.xlsx").name
-    dest = target_dir / filename
-    content = await upload.read()
-    dest.write_bytes(content)
-    return dest
-
-
 @app.get("/", response_class=HTMLResponse)
 def index_page() -> HTMLResponse:
     index_file = STATIC_DIR / "index.html"
