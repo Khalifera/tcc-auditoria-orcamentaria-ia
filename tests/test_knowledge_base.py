@@ -172,9 +172,15 @@ def test_consultar_sinapi_atalho_e_codigo_inexistente() -> None:
 
 
 
-def test_sinapi_search_by_description_requires_matching_unit(sinapi_loader: SinapiReferenceLoader) -> None:
+def test_sinapi_search_by_description_requires_matching_unit(
+    sinapi_loader: SinapiReferenceLoader, monkeypatch: pytest.MonkeyPatch
+) -> None:
     reference = sinapi_loader.lookup_code("104658", uf="PR", regime="sem_desoneracao", tipo="composicao")
     assert reference is not None
+    # Isola o algoritmo de ranking da disponibilidade do XLSX/índice completo
+    # no runner de CI; o registro de referência vem do loader já testado acima.
+    monkeypatch.setattr(sinapi_loader, "_has_sqlite_for_uf", lambda _uf: False)
+    monkeypatch.setattr(sinapi_loader, "_load_sheet_for_uf", lambda _sheet, _uf: {reference.codigo: reference})
     candidates = sinapi_loader.search_description(
         reference.descricao,
         uf="PR",
