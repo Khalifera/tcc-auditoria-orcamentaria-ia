@@ -30,6 +30,7 @@ class DismissedFinding(BaseModel):
     pergunta_id: str
     resposta_usuario: str
     motivo_descarte: str
+    justificativa_usuario: str = ""
 
 
 class FinalAuditReport(BaseModel):
@@ -82,23 +83,14 @@ class DiagnosticInterviewEngine:
         scored_questions: list[tuple[int, int, PerguntaEntrevista]] = []
         for idx, q in enumerate(cfg.perguntas):
             overlap = len(ambiguous_rule_ids.intersection(q.regras_impactadas))
-            # Sempre prioriza tipologia e projetos complementares quando projetos não foram anexados
-            bonus = 1 if (not has_complementary_projects and q.id in {"Q01_TIPOLOGIA_OBRA", "Q02_PROJETOS_COMPLEMENTARES"}) else 0
-            scored_questions.append((overlap + bonus, -idx, q))
+            # Só pergunta o que tem relação com os apontamentos desta auditoria.
+            # Não força perguntas genéricas para completar um número mínimo.
+            scored_questions.append((overlap, -idx, q))
 
         scored_questions.sort(reverse=True)
         selected = [q for score, _, q in scored_questions if score > 0][: cfg.max_perguntas]
 
-        # Garante o mínimo de perguntas (3) configurado na base lógica
-        if len(selected) < cfg.min_perguntas:
-            selected_ids = {q.id for q in selected}
-            for q in cfg.perguntas:
-                if q.id not in selected_ids:
-                    selected.append(q)
-                    selected_ids.add(q.id)
-                if len(selected) >= cfg.min_perguntas:
-                    break
-
+        # Entrevista vazia é válida quando não há ambiguidades que exijam contexto.
         return InterviewSession(
             arquivo=arquivo,
             erros_comprovados=erros_comprovados,
@@ -116,7 +108,11 @@ class DiagnosticInterviewEngine:
         resolved_answers: dict[str, str] = {}
 
         finding_decisions: dict[str, str] = {}
+        finding_reasons: dict[str, str] = {}
         for q_id, ans in answers.items():
+            if q_id.startswith("FINDING_REASON:"):
+                finding_reasons[q_id.split(":", 1)[1]] = str(ans).strip()
+                continue
             if q_id.startswith("FINDING:"):
                 finding_decisions[q_id.split(":", 1)[1]] = str(ans).strip().lower()
                 continue
@@ -160,7 +156,7 @@ class DiagnosticInterviewEngine:
                 )
 
         ans_q03 = resolved_answers.get("Q03_CANTEIRO_LOGRADOURO_CURITIBA", "").lower()
-        if "reforma interna" in ans_q03 or "responsabilidade do proprietário" in ans_q03:
+        if "responsabilidade do proprietário" in ans_q03 or "responsabilidade do proprietario" in ans_q03:
             dismiss_rules["R01"] = (
                 "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
                 resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
@@ -218,20 +214,35 @@ class DiagnosticInterviewEngine:
                     "descricao": f"{f.descricao} [Confirmado pelo usuário na entrevista.]",
                 }))
                 continue
+            if decision in {"revisar", "informacao_insuficiente", "informação insuficiente"}:
+                final_findings.append(f.model_copy(update={"status_verificacao": "informacao_insuficiente"}))
+                continue
             if decision in {"nao_aplicavel", "não_aplicável"}:
+                reason = finding_reasons.get(f.id, "")
+                if len(reason) < 20:
+                    raise ValueError(
+                        f"Justifique por que o apontamento {f.id} não se aplica (mínimo de 20 caracteres)."
+                    )
                 dismissed.append(DismissedFinding(
                     achado=f.model_copy(update={"status_verificacao": "nao_aplicavel"}),
                     pergunta_id="CONFIRMACAO_INDIVIDUAL",
                     resposta_usuario=decision,
-                    motivo_descarte="Usuário confirmou que o serviço não se aplica ao escopo; validar a justificativa e o escopo contratual.",
+                    motivo_descarte="Usuário declarou o serviço não aplicável; a justificativa deve ser conferida com o escopo e os documentos contratuais.",
+                    justificativa_usuario=reason,
                 ))
                 continue
             if decision in {"incluido_em_composicao", "incluído_em_composição", "equivalente"}:
+                reason = finding_reasons.get(f.id, "")
+                if len(reason) < 20:
+                    raise ValueError(
+                        f"Informe em qual item/composição o apontamento {f.id} está incluído (mínimo de 20 caracteres)."
+                    )
                 dismissed.append(DismissedFinding(
                     achado=f.model_copy(update={"status_verificacao": "incluido_em_composicao"}),
                     pergunta_id="CONFIRMACAO_INDIVIDUAL",
                     resposta_usuario=decision,
-                    motivo_descarte="Usuário informou que o serviço está incluído em composição ou solução equivalente; conferir composição e quantitativos.",
+                    motivo_descarte="Usuário declarou inclusão em composição ou solução equivalente; conferir a composição, seus insumos e quantitativos.",
+                    justificativa_usuario=reason,
                 ))
                 continue
 
