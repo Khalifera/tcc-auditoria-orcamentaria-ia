@@ -34,9 +34,10 @@ class EAPClassifiedItem(BaseModel):
     item_numero: str | None = None
     codigo: str | None = None
     descricao: str
-    eap_codigo: str
-    eap_nome: str
-    fase_macro: Literal["inicial", "intermediaria", "final"]
+    eap_codigo: str | None = None
+    eap_nome: str | None = None
+    fase_macro: Literal["inicial", "intermediaria", "final"] | None = None
+    status_classificacao: Literal["classificado", "nao_classificado", "ambiguo"] = "classificado"
     valor_brl: float
     confianca: float = Field(..., ge=0.0, le=1.0)
     palavra_chave_match: str | None = None
@@ -77,8 +78,9 @@ class EAPClassifier:
         desc_norm = _norm(item.descricao)
         group_norm = _norm(item.grupo_origem or "")
 
-        best_group = self.base_logica.eap_residencial[0]
+        best_group = None
         best_score = 0.0
+        second_score = 0.0
         best_kw: str | None = None
 
         for grupo in self.base_logica.eap_residencial:
@@ -106,18 +108,33 @@ class EAPClassifier:
                         matched_kw = kw
 
             if score > best_score:
+                second_score = best_score
                 best_score = score
                 best_group = grupo
                 best_kw = matched_kw
+            elif score > second_score:
+                second_score = score
 
-        confianca = min(0.98, 0.45 + 0.12 * best_score) if best_score > 0 else 0.25
+        # Sem evidência textual não há classificação. Empates próximos também
+        # ficam pendentes para revisão humana, em vez de escolher arbitrariamente.
+        if best_group is None or best_score < 1.5:
+            status = "nao_classificado"
+            best_group = None
+        elif best_score - second_score < 1.0:
+            status = "ambiguo"
+            best_group = None
+        else:
+            status = "classificado"
+
+        confianca = min(0.98, 0.45 + 0.12 * best_score) if status == "classificado" else 0.0
         return EAPClassifiedItem(
             item_numero=item.item_numero,
             codigo=item.codigo,
             descricao=item.descricao,
-            eap_codigo=best_group.codigo,
-            eap_nome=best_group.nome,
-            fase_macro=best_group.fase_macro,
+            eap_codigo=best_group.codigo if best_group else None,
+            eap_nome=best_group.nome if best_group else None,
+            fase_macro=best_group.fase_macro if best_group else None,
+            status_classificacao=status,
             valor_brl=round(_item_value(item), 2),
             confianca=round(confianca, 2),
             palavra_chave_match=best_kw,
@@ -129,7 +146,8 @@ class EAPClassifier:
 
         by_code: dict[str, list[EAPClassifiedItem]] = {g.codigo: [] for g in self.base_logica.eap_residencial}
         for c in classified:
-            by_code[c.eap_codigo].append(c)
+            if c.eap_codigo in by_code:
+                by_code[c.eap_codigo].append(c)
 
         summaries: list[EAPGroupSummary] = []
         for g in self.base_logica.eap_residencial:
