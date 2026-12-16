@@ -305,7 +305,10 @@ def submit_interview(session_id: str, payload: InterviewAnswersPayload) -> dict:
         raise HTTPException(status_code=404, detail="Sessão de auditoria não encontrada.")
 
     engine = DiagnosticInterviewEngine()
-    final_report = engine.apply_interview_answers(state.interview_session, payload.answers)
+    try:
+        final_report = engine.apply_interview_answers(state.interview_session, payload.answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     state.final_report = final_report
 
     return {
