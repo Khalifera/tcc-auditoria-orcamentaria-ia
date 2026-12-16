@@ -509,3 +509,69 @@ def test_included_in_composition_requires_identification_of_composition() -> Non
     })
     assert report.achados_finais == []
     assert report.achados_descartados[0].justificativa_usuario.startswith("Item 2.4")
+
+
+def test_conditional_followups_validate_owner_responsibility_before_dismissing_debris() -> None:
+    finding = AuditFinding(
+        id="F-R01-FOLLOWUP", regra_codigo="R01", titulo="Retirada de entulho",
+        descricao="Possível ausência de transporte e destinação de resíduos.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="media", evidencia_literal="Serviços geradores de resíduos sem retirada localizada.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("reforma.xlsx", [finding])
+    initial_answers = {"Q03_CANTEIRO_LOGRADOURO_CURITIBA": 2}
+    followups = engine.build_follow_up_questions(session, initial_answers)
+    assert [q.id for q in followups] == ["FQ01_RESPONSABILIDADE_ENTULHO"]
+
+    session.perguntas.extend(followups)
+    unresolved = engine.apply_interview_answers(session, initial_answers)
+    assert unresolved.achados_descartados == []
+    assert unresolved.achados_finais[0].regra_codigo == "R01"
+
+    confirmed = engine.apply_interview_answers(session, {
+        **initial_answers,
+        "FQ01_RESPONSABILIDADE_ENTULHO": 0,
+    })
+    assert [d.achado.regra_codigo for d in confirmed.achados_descartados] == ["R01"]
+
+
+def test_conditional_followup_requires_compatibility_check_before_dismissing_power_entry() -> None:
+    finding = AuditFinding(
+        id="F-R18-FOLLOWUP", regra_codigo="R18", titulo="Padrão de entrada",
+        descricao="Compatibilidade do padrão de entrada precisa ser confirmada.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="alta", evidencia_literal="Padrão existente sem comprovação de capacidade.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("instalacoes.xlsx", [finding])
+    initial_answers = {"Q05_PADRAO_ENTRADA_EXISTENTE": 1}
+    followups = engine.build_follow_up_questions(session, initial_answers)
+    assert [q.id for q in followups] == ["FQ02_PADRAO_COMPATIVEL"]
+
+    session.perguntas.extend(followups)
+    unverified = engine.apply_interview_answers(session, initial_answers)
+    assert unverified.achados_descartados == []
+    assert unverified.achados_finais[0].regra_codigo == "R18"
+
+    verified = engine.apply_interview_answers(session, {
+        **initial_answers,
+        "FQ02_PADRAO_COMPATIVEL": 0,
+    })
+    assert [d.achado.regra_codigo for d in verified.achados_descartados] == ["R18"]
+
+
+def test_reform_scope_followup_is_generated_only_when_reform_is_selected() -> None:
+    engine = DiagnosticInterviewEngine()
+    finding = AuditFinding(
+        id="F-R07-SCOPE", regra_codigo="R07", titulo="Verga",
+        descricao="Verificar necessidade de verga.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="media", evidencia_literal="Vão sem elemento identificado.",
+    )
+    session = engine.prepare_interview("reforma.xlsx", [finding])
+    questions = engine.build_follow_up_questions(session, {"Q01_TIPOLOGIA_OBRA": 2})
+    assert [q.id for q in questions] == ["FQ03_ESCOPO_REFORMA"]
