@@ -144,6 +144,11 @@ class StatelessInterviewPayload(BaseModel):
     answers: dict[str, str | int]
 
 
+class InterviewFollowupsPayload(BaseModel):
+    interview_session: InterviewSession
+    answers: dict[str, str | int]
+
+
 class StatelessExportHtmlPayload(BaseModel):
     workbook: NormalizedWorkbook
     det_report: DeterministicAuditReport
@@ -257,11 +262,22 @@ async def start_audit(
     }
 
 
+@app.post("/api/audit/interview/followups")
+def interview_followups(payload: InterviewFollowupsPayload) -> dict:
+    """Retorna perguntas condicionais antes da consolidação do parecer."""
+    engine = DiagnosticInterviewEngine()
+    questions = engine.build_follow_up_questions(payload.interview_session, payload.answers)
+    return {"perguntas": [q.model_dump() for q in questions]}
+
+
 @app.post("/api/audit/interview")
 def submit_interview_stateless(payload: StatelessInterviewPayload) -> dict:
     """Endpoint stateless (compatível com Vercel Serverless) para a Camada 3.5."""
     engine = DiagnosticInterviewEngine()
-    final_report = engine.apply_interview_answers(payload.interview_session, payload.answers)
+    try:
+        final_report = engine.apply_interview_answers(payload.interview_session, payload.answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"parecer_final": final_report.model_dump()}
 
 
@@ -302,7 +318,10 @@ def submit_interview(session_id: str, payload: InterviewAnswersPayload) -> dict:
         raise HTTPException(status_code=404, detail="Sessão de auditoria não encontrada.")
 
     engine = DiagnosticInterviewEngine()
-    final_report = engine.apply_interview_answers(state.interview_session, payload.answers)
+    try:
+        final_report = engine.apply_interview_answers(state.interview_session, payload.answers)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     state.final_report = final_report
 
     return {

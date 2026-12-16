@@ -88,6 +88,27 @@ def export_executive_html(
             f"</section>"
         )
 
+    dismissed_html = ""
+    if final_report.achados_descartados:
+        d_rows = []
+        for d in final_report.achados_descartados:
+            just_txt = html.escape(d.justificativa_usuario) if d.justificativa_usuario else "—"
+            d_rows.append(
+                f"<tr>"
+                f"<td><code>{html.escape(d.achado.regra_codigo)}</code></td>"
+                f"<td><strong>{html.escape(d.achado.titulo)}</strong></td>"
+                f"<td>{html.escape(d.motivo_descarte)}</td>"
+                f"<td>{just_txt}</td>"
+                f"</tr>"
+            )
+        dismissed_html = (
+            f"<section class='card'>"
+            f"<h2>Trilha de Apontamentos Descartados (Camada 3.5 — {len(final_report.achados_descartados)})</h2>"
+            f"<table><thead><tr><th>Regra</th><th>Apontamento</th><th>Motivo do Descarte</th><th>Justificativa do Usuário</th></tr></thead>"
+            f"<tbody>{''.join(d_rows)}</tbody></table>"
+            f"</section>"
+        )
+
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -132,6 +153,7 @@ def export_executive_html(
   </div>
   {eq_html}
   {''.join(sections_html) or '<section class="card"><p>Nenhum apontamento ativo após a Entrevista Diagnóstica.</p></section>'}
+  {dismissed_html}
   <section class="card">
     <h2>Perguntas Obrigatórias para Negociação Pré-Contrato ({len(negotiation_qs)})</h2>
     <ol>{''.join(negotiation_qs) or '<li>Nenhuma pendência de negociação identificada.</li>'}</ol>
@@ -251,13 +273,14 @@ def export_audit_xlsx(
     for q_id, ans in final_report.respostas_entrevista.items():
         ws4.append([q_id, ans])
     ws4.append([])
-    ws4.append(["Achado Descartado (Regra)", "Título", "Motivo do Descarte (Camada 3.5)"])
+    ws4.append(["Achado Descartado (Regra)", "Título", "Motivo do Descarte (Camada 3.5)", "Justificativa do Usuário"])
     _style_header(ws4, row_idx=ws4.max_row)
     for d in final_report.achados_descartados:
-        ws4.append([d.achado.regra_codigo, d.achado.titulo, d.motivo_descarte])
+        ws4.append([d.achado.regra_codigo, d.achado.titulo, d.motivo_descarte, d.justificativa_usuario or ""])
     ws4.column_dimensions["A"].width = 34
     ws4.column_dimensions["B"].width = 48
     ws4.column_dimensions["C"].width = 54
+    ws4.column_dimensions["D"].width = 54
 
     # Aba 5: EAP 10 Macroetapas e Equalização
     ws5 = wb.create_sheet("5_EAP_e_Equalizacao")

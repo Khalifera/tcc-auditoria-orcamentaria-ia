@@ -39,10 +39,9 @@ def _has_any(text_norm: str, keywords: list[str]) -> bool:
         kw_norm = _norm(kw)
         if not kw_norm:
             continue
-        if len(kw_norm) <= 3:
-            if re.search(rf"\b{re.escape(kw_norm)}\b", text_norm):
-                return True
-        elif kw_norm in text_norm:
+        # Correspondência por expressão completa evita falsos positivos por
+        # fragmentos dentro de outras palavras.
+        if re.search(rf"(?<![a-z0-9]){re.escape(kw_norm)}(?![a-z0-9])", text_norm):
             return True
     return False
 
@@ -204,6 +203,7 @@ class SemanticAuditor:
             aba_celula: str | None = None,
             estimativa_risco_brl: float | None = None,
             pergunta_negociacao: str | None = None,
+            status_verificacao: str = "informacao_insuficiente",
         ) -> None:
             nonlocal counter
             counter += 1
@@ -222,6 +222,7 @@ class SemanticAuditor:
                     estimativa_risco_brl=round(estimativa_risco_brl, 2) if estimativa_risco_brl is not None else None,
                     pergunta_negociacao=pergunta_negociacao,
                     camada_origem="CAMADA_3_SEMANTICA",
+                    status_verificacao=status_verificacao,
                 )
             )
 
@@ -274,10 +275,10 @@ class SemanticAuditor:
         existing_det_titles: str,
         add_finding,
     ) -> None:
-        all_item_text = " ".join(_norm(f"{i.descricao} {i.grupo_origem or ''}") for i in wb.itens)
+        item_texts = [(_item, _norm(f"{_item.descricao} {_item.grupo_origem or ''}")) for _item in wb.itens]
+        all_item_text = " ".join(text for _, text in item_texts)
         if not all_item_text.strip():
-            # Modo B puramente textual: analisa o texto das seções
-            all_item_text = " ".join(_norm(s.conteudo) for s in wb.secoes_texto)
+            all_item_text = " ".join(_norm(f"{section.titulo} {section.conteudo}") for section in wb.secoes_texto)
         if not all_item_text.strip():
             return
 
@@ -286,12 +287,17 @@ class SemanticAuditor:
             if regra.id == "R11" and "DET-06" in existing_det_rules and ("dr" in existing_det_titles or "dps" in existing_det_titles):
                 continue
 
-            triggered = _has_any(all_item_text, regra.palavras_chave_gatilho)
-            if not triggered:
+            # Gatilho e atendimento devem ser avaliados no mesmo contexto,
+            # evitando que um item de outra disciplina silencie a regra.
+            relevant_texts = [txt for _, txt in item_texts if _has_any(txt, regra.palavras_chave_gatilho)]
+            trigger_text = " ".join(relevant_texts) if relevant_texts else all_item_text
+            if not _has_any(trigger_text, regra.palavras_chave_gatilho):
                 continue
 
-            present = _has_any(all_item_text, regra.palavras_chave_presenca)
+            presence_terms = regra.palavras_chave_presenca + regra.palavras_chave_equivalentes
+            present = _has_any(trigger_text, presence_terms)
             if not present:
+                evidence_source = " | ".join(relevant_texts[:3]) if relevant_texts else all_item_text[:500]
                 add_finding(
                     regra_codigo=regra.id,
                     titulo=f"Possível omissão: {regra.nome}",
@@ -299,10 +305,12 @@ class SemanticAuditor:
                     grau_certeza=regra.grau_certeza_padrao,  # type: ignore[arg-type]
                     severidade=regra.severidade,
                     evidencia_literal=(
-                        f"Gatilho presente no escopo ({', '.join(regra.palavras_chave_gatilho[:3])}), "
-                        f"porém nenhum item corresponde a ({', '.join(regra.palavras_chave_presenca[:4])})."
+                        f"Trecho analisado: {evidence_source[:260]}. "
+                        f"Gatilho: {', '.join(regra.palavras_chave_gatilho[:3])}; "
+                        f"não localizado: {', '.join(regra.palavras_chave_presenca[:4])}."
                     ),
                     pergunta_negociacao=regra.pergunta_negociacao_template,
+                    status_verificacao="omissao_provavel",
                 )
 
     def _check_semantic_conflicts(self, wb: NormalizedWorkbook, add_finding) -> None:
@@ -400,8 +408,9 @@ class SemanticAuditor:
                         f"O Memorial Descritivo ({memorial.arquivo}) exige explicitamente elemento associado a "
                         f"'{regra.nome}' ({regra.id}), mas o item não foi localizado na planilha orçamentária."
                     ),
-                    grau_certeza="GC1_ERRO_COMPROVADO",
+                    grau_certeza="GC2_OMISSAO_PROVAVEL",
                     severidade="alta",
                     evidencia_literal=f"Presente no Memorial '{memorial.arquivo}' e ausente na planilha '{wb.arquivo}' (regra {regra.id})",
+                    status_verificacao="omissao_provavel",
                     pergunta_negociacao=f"O Memorial Descritivo prevê '{regra.nome}', porém o item não consta na planilha. Ele será incluído sem aditivo?",
                 )

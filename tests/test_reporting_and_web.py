@@ -38,7 +38,7 @@ def test_web_index_and_health() -> None:
 
     r_idx = client.get("/")
     assert r_idx.status_code == 200
-    assert "Entrevista Diagnóstica Pré-Parecer" in r_idx.text
+    assert "Entrevista Diagnóstica Adaptativa" in r_idx.text
     assert "Modo A" in r_idx.text and "Modo B" in r_idx.text
 
 
@@ -145,4 +145,52 @@ def test_stateless_vercel_flow() -> None:
     assert r_xlsx.status_code == 200
     wb_out = openpyxl.load_workbook(io.BytesIO(r_xlsx.content))
     assert len(wb_out.sheetnames) == 5
+
+
+def test_stateful_interview_rejects_incomplete_justification_with_422_and_exports_trail() -> None:
+    xlsx_bytes = _build_sample_xlsx_bytes(bdi=0.25)
+    r_start = client.post(
+        "/api/audit/start",
+        files={"file": ("obra_trilha.xlsx", xlsx_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_start.status_code == 200
+    data = r_start.json()
+    session_id = data["session_id"]
+    ambs = data["entrevista"]["ambiguidades_contextuais"]
+    assert ambs
+    fid = ambs[0]["id"]
+
+    # Justificativa ausente deve retornar 422 controlado (e não 500)
+    r_bad = client.post(
+        f"/api/audit/{session_id}/interview",
+        json={"answers": {f"FINDING:{fid}": "nao_aplicavel"}},
+    )
+    assert r_bad.status_code == 422
+    assert "justifique" in r_bad.json()["detail"].lower()
+
+    # Com justificativa válida, a trilha deve aparecer no HTML e na aba 4 do XLSX
+    justificativa = "Confirmado em vistoria técnica que o serviço não se aplica ao lote <teste>."
+    r_ok = client.post(
+        f"/api/audit/{session_id}/interview",
+        json={
+            "answers": {
+                f"FINDING:{fid}": "nao_aplicavel",
+                f"FINDING_REASON:{fid}": justificativa,
+            }
+        },
+    )
+    assert r_ok.status_code == 200
+
+    r_html = client.get(f"/api/audit/{session_id}/export/html")
+    assert r_html.status_code == 200
+    assert "Trilha de Apontamentos Descartados" in r_html.text
+    assert "&lt;teste&gt;" in r_html.text
+
+    r_xlsx = client.get(f"/api/audit/{session_id}/export/xlsx")
+    assert r_xlsx.status_code == 200
+    wb_out = openpyxl.load_workbook(io.BytesIO(r_xlsx.content))
+    ws4 = wb_out["4_Entrevista_Camada_3_5"]
+    ws4_values = [cell for row in ws4.iter_rows(values_only=True) for cell in row if cell]
+    assert any("Confirmado em vistoria técnica" in str(v) for v in ws4_values)
+
 

@@ -30,6 +30,7 @@ class DismissedFinding(BaseModel):
     pergunta_id: str
     resposta_usuario: str
     motivo_descarte: str
+    justificativa_usuario: str = ""
 
 
 class FinalAuditReport(BaseModel):
@@ -82,23 +83,14 @@ class DiagnosticInterviewEngine:
         scored_questions: list[tuple[int, int, PerguntaEntrevista]] = []
         for idx, q in enumerate(cfg.perguntas):
             overlap = len(ambiguous_rule_ids.intersection(q.regras_impactadas))
-            # Sempre prioriza tipologia e projetos complementares quando projetos não foram anexados
-            bonus = 1 if (not has_complementary_projects and q.id in {"Q01_TIPOLOGIA_OBRA", "Q02_PROJETOS_COMPLEMENTARES"}) else 0
-            scored_questions.append((overlap + bonus, -idx, q))
+            # Só pergunta o que tem relação com os apontamentos desta auditoria.
+            # Não força perguntas genéricas para completar um número mínimo.
+            scored_questions.append((overlap, -idx, q))
 
         scored_questions.sort(reverse=True)
         selected = [q for score, _, q in scored_questions if score > 0][: cfg.max_perguntas]
 
-        # Garante o mínimo de perguntas (3) configurado na base lógica
-        if len(selected) < cfg.min_perguntas:
-            selected_ids = {q.id for q in selected}
-            for q in cfg.perguntas:
-                if q.id not in selected_ids:
-                    selected.append(q)
-                    selected_ids.add(q.id)
-                if len(selected) >= cfg.min_perguntas:
-                    break
-
+        # Entrevista vazia é válida quando não há ambiguidades que exijam contexto.
         return InterviewSession(
             arquivo=arquivo,
             erros_comprovados=erros_comprovados,
@@ -106,16 +98,68 @@ class DiagnosticInterviewEngine:
             perguntas=selected[: cfg.max_perguntas],
         )
 
+    def build_follow_up_questions(
+        self, session: InterviewSession, answers: dict[str, str | int]
+    ) -> list[PerguntaEntrevista]:
+        """Cria perguntas condicionais para validar respostas que poderiam retirar riscos."""
+        base_questions = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
+        resolved: dict[str, str] = {}
+        for q_id, answer in answers.items():
+            question = base_questions.get(q_id)
+            if isinstance(answer, int) and question and 0 <= answer < len(question.opcoes):
+                resolved[q_id] = question.opcoes[answer].casefold()
+            else:
+                resolved[q_id] = str(answer).casefold()
+
+        followups: list[PerguntaEntrevista] = []
+        q03 = resolved.get("Q03_CANTEIRO_LOGRADOURO_CURITIBA", "")
+        if "responsabilidade do proprietário" in q03 or "responsabilidade do proprietario" in q03:
+            followups.append(PerguntaEntrevista(
+                id="FQ01_RESPONSABILIDADE_ENTULHO", tema="Responsabilidade contratual",
+                pergunta="A responsabilidade do proprietário pela retirada e destinação do entulho está expressamente definida no contrato ou memorial?",
+                opcoes=["Sim, está expressamente prevista", "Não, a obrigação permanece com o empreiteiro", "Ainda não foi definida/documentada"],
+                regras_impactadas=["R01"], referencia_normativa=["Escopo contratual e responsabilidade pela destinação de resíduos"],
+                efeito_recalibracao="Só permite retirar R01 do risco quando a responsabilidade do proprietário estiver documentada."
+            ))
+        q05 = resolved.get("Q05_PADRAO_ENTRADA_EXISTENTE", "")
+        if "já existe instalado" in q05 or "ja existe instalado" in q05:
+            followups.append(PerguntaEntrevista(
+                id="FQ02_PADRAO_COMPATIVEL", tema="Compatibilidade de infraestrutura",
+                pergunta="A compatibilidade do padrão de entrada e da carga instalada foi verificada para os equipamentos previstos nesta obra?",
+                opcoes=["Sim, foi verificada e não exige adequação", "Não, precisa de adequação/aumento de carga", "Não foi verificada"],
+                regras_impactadas=["R18"], referencia_normativa=["Projeto elétrico e requisitos da concessionária"],
+                efeito_recalibracao="Só permite retirar R18 quando a compatibilidade estiver efetivamente verificada."
+            ))
+        q01 = resolved.get("Q01_TIPOLOGIA_OBRA", "")
+        if "reforma" in q01:
+            followups.append(PerguntaEntrevista(
+                id="FQ03_ESCOPO_REFORMA", tema="Delimitação do escopo",
+                pergunta="Quais intervenções estão previstas nesta reforma/ampliação?",
+                opcoes=["Somente acabamentos, sem alterar instalações ou paredes", "Alterações de paredes, vãos ou estrutura", "Alterações elétricas e/ou hidrossanitárias", "Mais de um dos grupos acima / escopo ainda indefinido"],
+                regras_impactadas=["R02", "R06", "R07"], referencia_normativa=["Projetos e memorial descritivo da intervenção"],
+                efeito_recalibracao="Delimita quais verificações complementares são pertinentes; não comprova omissão por si só."
+            ))
+        existing = {q.id for q in session.perguntas}
+        return [q for q in followups if q.id not in existing]
+
     def apply_interview_answers(
         self,
         session: InterviewSession,
         answers: dict[str, str | int],
     ) -> FinalAuditReport:
         """Recalibra os apontamentos com base nas respostas de 1 clique do usuário."""
-        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
+        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}\n        question_map.update({q.id: q for q in session.perguntas})
         resolved_answers: dict[str, str] = {}
 
+        finding_decisions: dict[str, str] = {}
+        finding_reasons: dict[str, str] = {}
         for q_id, ans in answers.items():
+            if q_id.startswith("FINDING_REASON:"):
+                finding_reasons[q_id.split(":", 1)[1]] = str(ans).strip()
+                continue
+            if q_id.startswith("FINDING:"):
+                finding_decisions[q_id.split(":", 1)[1]] = str(ans).strip().lower()
+                continue
             q = question_map.get(q_id)
             if isinstance(ans, int) and q is not None and 0 <= ans < len(q.opcoes):
                 resolved_answers[q_id] = q.opcoes[ans]
@@ -127,28 +171,25 @@ class DiagnosticInterviewEngine:
         condition_to_gc4_rules: dict[str, tuple[str, str]] = {}
 
         ans_q01 = resolved_answers.get("Q01_TIPOLOGIA_OBRA", "").lower()
-        if "térrea" in ans_q01 or "terrea" in ans_q01:
+        # Tipologia isolada não comprova inexistência de serviço: térrea pode ter
+        # trabalho em altura e reforma pode exigir novas instalações/alvenaria.
+        if ("térrea" in ans_q01 or "terrea" in ans_q01) and "sem trabalho em altura" in ans_q01:
             dismiss_rules["R12"] = (
                 "Q01_TIPOLOGIA_OBRA",
                 resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Obra térrea sem trabalho em altura > 3 m dispensa andaime fachadeiro.",
+                "A resposta informa obra térrea sem trabalho em altura superior a 3 m; o alerta de andaime fachadeiro não se aplica a esse cenário declarado.",
+            )
+        elif "térrea" in ans_q01 or "terrea" in ans_q01:
+            condition_to_gc4_rules["R12"] = (
+                "Q01_TIPOLOGIA_OBRA",
+                "Edificação térrea informada, mas a altura real dos serviços e a necessidade de proteção ainda precisam ser verificadas.",
             )
         elif "reforma" in ans_q01:
-            dismiss_rules["R02"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma em imóvel existente já dispõe de ligações de água e energia.",
-            )
-            dismiss_rules["R06"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma/manutenção sem construção de nova alvenaria estrutural dispensa encunhamento sob vigas/lajes.",
-            )
-            dismiss_rules["R07"] = (
-                "Q01_TIPOLOGIA_OBRA",
-                resolved_answers["Q01_TIPOLOGIA_OBRA"],
-                "Reforma em vãos já existentes dispensa execução de novas vergas e contravergas em alvenaria.",
-            )
+            for r_id in ("R02", "R06", "R07"):
+                condition_to_gc4_rules[r_id] = (
+                    "Q01_TIPOLOGIA_OBRA",
+                    "Reforma/ampliação informada; confirmar quais instalações, paredes e vãos serão efetivamente executados.",
+                )
 
         ans_q02 = resolved_answers.get("Q02_PROJETOS_COMPLEMENTARES", "").lower()
         if "estimativa preliminar" in ans_q02 or "não foram anexados" in ans_q02 or "nao foram anexados" in ans_q02:
@@ -159,19 +200,15 @@ class DiagnosticInterviewEngine:
                 )
 
         ans_q03 = resolved_answers.get("Q03_CANTEIRO_LOGRADOURO_CURITIBA", "").lower()
-        if "reforma interna" in ans_q03 or "responsabilidade do proprietário" in ans_q03:
+        if "responsabilidade do proprietário" in ans_q03 or "responsabilidade do proprietario" in ans_q03:
             dismiss_rules["R01"] = (
                 "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
                 resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
-                "Retirada de entulho confirmada sob responsabilidade do proprietário / reforma interna rápida.",
+                "O usuário informou que a retirada de entulho será responsabilidade do proprietário; confirmar essa obrigação no contrato.",
             )
-            dismiss_rules.setdefault(
-                "R02",
-                (
-                    "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
-                    resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
-                    "Canteiro de reforma interna dispensa instalações provisórias de lote vazio.",
-                ),
+            condition_to_gc4_rules["R02"] = (
+                "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
+                "Reforma interna informada; verificar se há necessidade de quadro/instalação temporária, sem presumir dispensa.",
             )
 
         ans_q04 = resolved_answers.get("Q04_DIVISA_AGUAS_PLUVIAIS_PASSEIO", "").lower()
@@ -206,6 +243,51 @@ class DiagnosticInterviewEngine:
         for f in list(session.erros_comprovados) + list(session.ambiguidades_contextuais):
             if f.grau_certeza == "GC1_ERRO_COMPROVADO":
                 final_findings.append(f)
+                continue
+
+            # Decisão explícita por apontamento: ausência confirmada só vira
+            # GC1 após confirmação humana; não aplicável e incluso em composição
+            # deixam de inflar o risco, mas permanecem rastreados no descarte.
+            decision = finding_decisions.get(f.id)
+            if decision in {"omissao_confirmada", "confirmar_omissao", "ausente"}:
+                final_findings.append(f.model_copy(update={
+                    "grau_certeza": "GC1_ERRO_COMPROVADO",
+                    "grau_certeza_rotulo": CERTAINTY_LABELS["GC1_ERRO_COMPROVADO"],
+                    "status_verificacao": "omissao_confirmada",
+                    "camada_origem": "CAMADA_3_5_ENTREVISTA",
+                    "descricao": f"{f.descricao} [Confirmado pelo usuário na entrevista.]",
+                }))
+                continue
+            if decision in {"revisar", "informacao_insuficiente", "informação insuficiente"}:
+                final_findings.append(f.model_copy(update={"status_verificacao": "informacao_insuficiente"}))
+                continue
+            if decision in {"nao_aplicavel", "não_aplicável"}:
+                reason = finding_reasons.get(f.id, "")
+                if len(reason) < 20:
+                    raise ValueError(
+                        f"Justifique por que o apontamento {f.id} não se aplica (mínimo de 20 caracteres)."
+                    )
+                dismissed.append(DismissedFinding(
+                    achado=f.model_copy(update={"status_verificacao": "nao_aplicavel"}),
+                    pergunta_id="CONFIRMACAO_INDIVIDUAL",
+                    resposta_usuario=decision,
+                    motivo_descarte="Usuário declarou o serviço não aplicável; a justificativa deve ser conferida com o escopo e os documentos contratuais.",
+                    justificativa_usuario=reason,
+                ))
+                continue
+            if decision in {"incluido_em_composicao", "incluído_em_composição", "equivalente"}:
+                reason = finding_reasons.get(f.id, "")
+                if len(reason) < 20:
+                    raise ValueError(
+                        f"Informe em qual item/composição o apontamento {f.id} está incluído (mínimo de 20 caracteres)."
+                    )
+                dismissed.append(DismissedFinding(
+                    achado=f.model_copy(update={"status_verificacao": "incluido_em_composicao"}),
+                    pergunta_id="CONFIRMACAO_INDIVIDUAL",
+                    resposta_usuario=decision,
+                    motivo_descarte="Usuário declarou inclusão em composição ou solução equivalente; conferir a composição, seus insumos e quantitativos.",
+                    justificativa_usuario=reason,
+                ))
                 continue
 
             if f.regra_codigo in dismiss_rules:

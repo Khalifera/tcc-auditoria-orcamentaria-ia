@@ -146,9 +146,9 @@
 
       <!-- CAMADA 3.5 -->
       <div id="interviewCard" class="card hidden">
-        <h2>2. Entrevista Diagnóstica Pré-Parecer (Camada 3.5 — 1 Clique)</h2>
+        <h2>2. Entrevista Diagnóstica Adaptativa (Camada 3.5)</h2>
         <p style="color: var(--muted); font-size: 13px; margin-top: 0;">
-          Confirme rapidamente o contexto da obra para eliminar falsos positivos e classificar os apontamentos nos 4 Graus de Certeza.
+          As perguntas são selecionadas conforme os riscos encontrados. Respostas sem evidência suficiente permanecem pendentes; descartes exigem justificativa rastreável.
         </p>
         <div id="questionsContainer"></div>
         <button class="btn" onclick="submitInterview()">Consolidar Parecer Final</button>
@@ -186,6 +186,8 @@
     let statelessPayload = null;
     let lastFinalReport = null;
     let selectedAnswers = {};
+    let followupsShown = false;
+    let followupQuestionIds = [];
 
     const fmtBRL = (v) => v == null ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
     const el = (tag, text, className) => {
@@ -227,6 +229,9 @@
         statelessPayload = data.stateless_payload;
         lastFinalReport = null;
         selectedAnswers = {};
+        followupsShown = false;
+        followupQuestionIds = [];
+        document.querySelector('#interviewCard .btn').textContent = 'Consolidar Parecer Final';
         status.textContent = `Triagem: ${data.triagem?.modo || 'N/A'} • ${data.resumo_deterministico.total_itens} itens analisados.`;
 
         const r = data.resumo_deterministico;
@@ -247,6 +252,9 @@
 
         const qCont = document.getElementById('questionsContainer');
         clear(qCont);
+        if (!data.entrevista.perguntas.length) {
+          qCont.appendChild(el('p', 'Não há perguntas gerais de contexto para esta auditoria. Revise apenas os apontamentos que exigem validação individual.'));
+        }
         for (const q of data.entrevista.perguntas) {
           const box = el('div', undefined, 'q-box');
           box.appendChild(el('div', q.pergunta, 'q-title'));
@@ -259,6 +267,51 @@
           });
           box.appendChild(opts);
           qCont.appendChild(box);
+        }
+        if (data.entrevista.ambiguidades_contextuais?.length) {
+          qCont.appendChild(el('h3', 'Validação individual dos apontamentos'));
+          qCont.appendChild(el('p', 'A ausência no texto da planilha não prova, sozinha, que o serviço foi omitido. Classifique cada apontamento:'));
+          for (const finding of data.entrevista.ambiguidades_contextuais) {
+            const box = el('div', undefined, 'q-box');
+            box.appendChild(el('div', finding.titulo, 'q-title'));
+            box.appendChild(el('small', finding.evidencia_literal));
+            const opts = el('div', undefined, 'q-opts');
+            const reason = el('textarea', undefined, 'finding-reason');
+            reason.placeholder = 'Obrigatório para descarte: informe o motivo e, se aplicável, o item/composição que contempla o serviço (mínimo de 20 caracteres).';
+            reason.rows = 3;
+            reason.classList.add('hidden');
+            reason.addEventListener('input', () => {
+              selectedAnswers['FINDING_REASON:' + finding.id] = reason.value;
+            });
+            const decisions = [
+              ['omissao_confirmada', 'Confirmo que está ausente'],
+              ['nao_aplicavel', 'Não se aplica à obra'],
+              ['incluido_em_composicao', 'Está incluído em composição'],
+              ['revisar', 'Ainda preciso verificar'],
+            ];
+            for (const [value, label] of decisions) {
+              const button = el('button', label, 'opt-btn');
+              button.type = 'button';
+              button.addEventListener('click', () => {
+                opts.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
+                button.classList.add('selected');
+                selectedAnswers['FINDING:' + finding.id] = value;
+                const needsReason = value === 'nao_aplicavel' || value === 'incluido_em_composicao';
+                reason.classList.toggle('hidden', !needsReason);
+                if (!needsReason) {
+                  delete selectedAnswers['FINDING_REASON:' + finding.id];
+                  reason.value = '';
+                }
+                reason.placeholder = value === 'nao_aplicavel'
+                  ? 'Explique por que o serviço não se aplica ao escopo (mínimo de 20 caracteres).'
+                  : 'Informe o item/composição que já contempla o serviço e como foi incluído (mínimo de 20 caracteres).';
+              });
+              opts.appendChild(button);
+            }
+            box.appendChild(opts);
+            box.appendChild(reason);
+            qCont.appendChild(box);
+          }
         }
         document.getElementById('interviewCard').classList.remove('hidden');
         document.getElementById('finalCard').classList.add('hidden');
@@ -276,6 +329,48 @@
     async function submitInterview() {
       if (!statelessPayload) return;
       try {
+        if (!followupsShown) {
+          const followupRes = await fetch('/api/audit/interview/followups', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              interview_session: statelessPayload.interview_session,
+              answers: selectedAnswers,
+            }),
+          });
+          const followupData = await readJsonResponse(followupRes);
+          const questions = followupData.perguntas || [];
+          if (questions.length) {
+            const qCont = document.getElementById('questionsContainer');
+            qCont.appendChild(el('h3', 'Perguntas de aprofundamento'));
+            qCont.appendChild(el('p', 'Suas respostas indicaram pontos que precisam de confirmação antes de retirar riscos do parecer.'));
+            for (const q of questions) {
+              statelessPayload.interview_session.perguntas.push(q);
+              followupQuestionIds.push(q.id);
+              const box = el('div', undefined, 'q-box');
+              box.appendChild(el('div', q.pergunta, 'q-title'));
+              const opts = el('div', undefined, 'q-opts');
+              q.opcoes.forEach((opt, idx) => {
+                const button = el('button', opt, 'opt-btn');
+                button.type = 'button';
+                button.addEventListener('click', () => pickOption(q.id, idx, button));
+                opts.appendChild(button);
+              });
+              box.appendChild(opts);
+              qCont.appendChild(box);
+            }
+            followupsShown = true;
+            document.querySelector('#interviewCard .btn').textContent = 'Consolidar com respostas de aprofundamento';
+            document.getElementById('interviewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          }
+          followupsShown = true;
+        }
+        const missingFollowups = followupQuestionIds.filter(id => !Object.prototype.hasOwnProperty.call(selectedAnswers, id));
+        if (missingFollowups.length) {
+          alert('Responda às perguntas de aprofundamento antes de consolidar o parecer.');
+          return;
+        }
         const res = await fetch('/api/audit/interview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -319,6 +414,20 @@
           }
           table.appendChild(tbody);
           cont.appendChild(table);
+        }
+        if (rep.achados_descartados?.length) {
+          cont.appendChild(el('h3', 'Apontamentos retirados do risco — com justificativa'));
+          cont.appendChild(el('p', 'Estes itens não compõem o risco total, mas permanecem registrados para rastreabilidade da auditoria.'));
+          for (const discarded of rep.achados_descartados) {
+            const box = el('div', undefined, 'q-box');
+            box.appendChild(el('strong', discarded.achado.titulo));
+            box.appendChild(el('small', 'Regra ' + discarded.achado.regra_codigo + ' • ' + discarded.resposta_usuario));
+            box.appendChild(el('p', discarded.motivo_descarte));
+            if (discarded.justificativa_usuario) {
+              box.appendChild(el('p', 'Justificativa informada: ' + discarded.justificativa_usuario));
+            }
+            cont.appendChild(box);
+          }
         }
         document.getElementById('finalCard').classList.remove('hidden');
       } catch (error) {

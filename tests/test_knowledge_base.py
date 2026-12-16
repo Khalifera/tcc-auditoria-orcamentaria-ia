@@ -169,3 +169,39 @@ def test_consultar_sinapi_atalho_e_codigo_inexistente() -> None:
 
     inexistente = consultar_sinapi("999999999", uf="PR")
     assert inexistente is None
+
+
+
+def test_sinapi_search_by_description_requires_matching_unit(
+    sinapi_loader: SinapiReferenceLoader, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reference = sinapi_loader.lookup_code("104658", uf="PR", regime="sem_desoneracao", tipo="composicao")
+    assert reference is not None
+    # Isola o algoritmo de ranking da disponibilidade do XLSX/índice completo
+    # no runner de CI; o registro de referência vem do loader já testado acima.
+    monkeypatch.setattr(sinapi_loader, "_has_sqlite_for_uf", lambda _uf: False)
+    monkeypatch.setattr(sinapi_loader, "_load_sheet_for_uf", lambda _sheet, _uf: {reference.codigo: reference})
+    candidates = sinapi_loader.search_description(
+        reference.descricao,
+        uf="PR",
+        regime="sem_desoneracao",
+        tipo="composicao",
+        unidade=reference.unidade,
+    )
+    assert candidates
+    assert candidates[0]["codigo"] == reference.codigo
+    assert candidates[0]["competencia"] == reference.competencia
+    assert candidates[0]["equivalencia_confirmada"] is False
+
+    incompatible_unit = "UN" if reference.unidade != "UN" else "M2"
+    incompatible = sinapi_loader.search_description(
+        reference.descricao,
+        uf="PR",
+        regime="sem_desoneracao",
+        tipo="composicao",
+        unidade=incompatible_unit,
+    )
+    # O mecanismo pode exibir candidato com unidade divergente para inspeção,
+    # mas deve sinalizá-lo como incompatível e não confirmar equivalência.
+    assert all(row["unidade_compativel"] is False for row in incompatible)
+    assert all(row["equivalencia_confirmada"] is False for row in incompatible)

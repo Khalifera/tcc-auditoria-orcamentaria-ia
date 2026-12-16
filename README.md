@@ -32,3 +32,54 @@ pytest -v
 1. Acesse [vercel.com/new](https://vercel.com/new) e importe este repositório do GitHub.
 2. O arquivo `vercel.json` já configura automaticamente o entrypoint FastAPI (`api/index.py`) e empacota o índice SQLite SINAPI-PR (`src/knowledge/cache/sinapi_pr_2026_03.sqlite`).
 3. Clique em **Deploy** (nenhuma variável de ambiente é obrigatória para rodar as Camadas 1, 2, 3 offline, 3.5 e 4).
+
+
+---
+
+## Histórico de evolução e validações
+
+### Etapa 1 — Segurança e confiabilidade
+
+Alterações integradas à branch `main` pelo PR #1:
+
+- Tratamento seguro de conteúdo HTML para reduzir risco de injeção/XSS na interface.
+- Limites e validação de arquivos enviados.
+- Deduplicação de riscos financeiros para evitar somas repetidas do mesmo achado.
+- Correção do fallback de classificação EAP: itens sem correspondência não devem ser atribuídos arbitrariamente ao primeiro grupo.
+- Ampliação de termos de administração local e gestão de canteiro na classificação EAP 01.
+- Teste de regressão para administração local, engenheiro residente e mestre de obras.
+
+**Referência:** [PR #1 — Segurança, uploads, riscos e classificação EAP](https://github.com/Khalifera/tcc-auditoria-orcamentaria-ia/pull/1).
+
+### Etapa 1.1 — Integração contínua
+
+Workflow adicionado no PR #2:
+
+- GitHub Actions executa em pull requests direcionados à `main` e em pushes para `main`.
+- Ambiente Python 3.11.
+- Instalação das dependências de desenvolvimento por `pip install -e ".[dev]"`.
+- Execução da suíte com `pytest -q`.
+
+**Validação registrada:** a primeira execução do workflow no PR #2 foi concluída com sucesso. O PR permanece sujeito à revisão e integração.
+
+**Referência:** [PR #2 — GitHub Actions e pytest](https://github.com/Khalifera/tcc-auditoria-orcamentaria-ia/pull/2).
+
+### Etapa 2 — Precisão da auditoria (em desenvolvimento)
+
+Objetivo: reduzir falsos positivos, melhorar a rastreabilidade das evidências e tornar a equalização comercial tecnicamente defensável.
+
+Escopo:
+
+1. Revisar individualmente as 18 regras semânticas R01–R18, incluindo gatilhos, evidências de presença, condições de aplicabilidade, exceções e referências.
+2. Melhorar a entrevista diagnóstica para perguntar apenas o que altera a conclusão, registrar respostas e evitar descartes automáticos sem evidência suficiente.
+3. Diferenciar explicitamente:
+   - omissão confirmada;
+   - omissão provável;
+   - serviço não aplicável;
+   - serviço incluído em composição ou item equivalente;
+   - informação insuficiente / dependente de projeto.
+4. Melhorar a correspondência SINAPI considerando código, descrição, unidade, tipo (insumo/composição), localidade, competência e regime de encargos.
+5. Revisar o detector de jogo de planilha para separar alerta estatístico de evidência de desbalanceamento, considerando distribuição por etapa, preços unitários, quantitativos e cenários de medição/aditivos quando os dados estiverem disponíveis.
+
+**Critério de qualidade:** nenhuma ausência textual isolada deve ser apresentada como omissão confirmada. Toda conclusão deve apontar a evidência, a regra aplicada, as limitações e o grau de certeza. A referência SINAPI deve informar competência e regime utilizados.
+

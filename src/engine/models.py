@@ -28,6 +28,15 @@ CERTAINTY_LABELS: dict[CertaintyCode, str] = {
 
 
 class AuditFinding(BaseModel):
+    """Apontamento rastreável; status separa ausência textual de omissão confirmada."""
+
+    status_verificacao: Literal[
+        "omissao_confirmada",
+        "omissao_provavel",
+        "nao_aplicavel",
+        "incluido_em_composicao",
+        "informacao_insuficiente",
+    ] = "informacao_insuficiente"
     """Apontamento de auditoria com evidência dupla obrigatória e grau de certeza."""
 
     id: str
