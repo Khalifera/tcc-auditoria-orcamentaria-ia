@@ -82,13 +82,18 @@ def _deduplicated_risk_total(findings: list[AuditFinding]) -> float:
         if value is None or value <= 0:
             continue
         if finding.item_id:
-            key = ("item", str(finding.item_id).strip().casefold(), finding.regra_codigo.strip().casefold())
+            key = (
+                "item",
+                str(finding.item_id).strip().casefold(),
+                normalize(finding.titulo),
+                normalize(finding.evidencia_literal),
+            )
         else:
             normalize = lambda text: " ".join(
                 "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
                 .casefold().split()
             )
-            key = ("finding", normalize(finding.regra_codigo), normalize(finding.titulo), normalize(finding.evidencia_literal))
+            key = ("finding", normalize(finding.titulo), normalize(finding.evidencia_literal))
         grouped[key] = max(grouped.get(key, 0.0), float(value))
     return round(sum(grouped.values()), 2)
 
