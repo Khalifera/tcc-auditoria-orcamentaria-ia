@@ -527,7 +527,15 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "O orçamento contempla caçambas estacionárias, carga, transporte e destinação final licenciada de todo o entulho e bota-fora da obra?"
+      "pergunta_negociacao_template": "O orçamento contempla caçambas estacionárias, carga, transporte e destinação final licenciada de todo o entulho e bota-fora da obra?",
+      "palavras_chave_equivalentes": [
+        "retirada de entulho",
+        "remoção de entulho",
+        "transporte de resíduos",
+        "destinação de resíduos",
+        "caçamba estacionária",
+        "carga e transporte de material excedente"
+      ]
     },
     {
       "id": "R02",
@@ -558,7 +566,14 @@
       "severidade": "media",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "As ligações provisórias de água e energia (incluindo quadro provisório com DR/aterramento conforme NR-18) estão incluídas no preço ou serão custeadas à parte?"
+      "pergunta_negociacao_template": "As ligações provisórias de água e energia (incluindo quadro provisório com DR/aterramento conforme NR-18) estão incluídas no preço ou serão custeadas à parte?",
+      "palavras_chave_equivalentes": [
+        "ponto provisório de energia",
+        "ponto provisório de água",
+        "quadro temporário",
+        "instalação elétrica temporária",
+        "padrão provisório de obra"
+      ]
     },
     {
       "id": "R03",
@@ -584,7 +599,13 @@
       "severidade": "media",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "O lastro de concreto magro sob sapatas, blocos e vigas baldrame está contemplado na composição de fundações?"
+      "pergunta_negociacao_template": "O lastro de concreto magro sob sapatas, blocos e vigas baldrame está contemplado na composição de fundações?",
+      "palavras_chave_equivalentes": [
+        "concreto de regularização",
+        "concreto de limpeza",
+        "camada de brita",
+        "preparo de fundo de fundação"
+      ]
     },
     {
       "id": "R04",
@@ -613,7 +634,13 @@
       "severidade": "critica",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "Qual sistema de impermeabilização será aplicado sobre as vigas baldrame e primeiras fiadas de alvenaria para evitar umidade ascendente?"
+      "pergunta_negociacao_template": "Qual sistema de impermeabilização será aplicado sobre as vigas baldrame e primeiras fiadas de alvenaria para evitar umidade ascendente?",
+      "palavras_chave_equivalentes": [
+        "pintura impermeabilizante de baldrame",
+        "proteção contra umidade ascendente",
+        "pintura asfáltica",
+        "impermeabilização do embasamento"
+      ]
     },
     {
       "id": "R05",
@@ -642,7 +669,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "Fôrmas, escoramento metálico/madeira e eventual ensaio de resistência do concreto estão inclusos ou faturados separadamente?"
+      "pergunta_negociacao_template": "Fôrmas, escoramento metálico/madeira e eventual ensaio de resistência do concreto estão inclusos ou faturados separadamente?",
+      "palavras_chave_equivalentes": [
+        "montagem e desmontagem de formas",
+        "fôrmas para concreto",
+        "escoramento de laje",
+        "escoramento de vigas",
+        "ensaio de corpo de prova"
+      ]
     },
     {
       "id": "R06",
@@ -667,7 +701,13 @@
       "severidade": "media",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "O serviço de encunhamento da alvenaria sob vigas e lajes está incluso nas composições de alvenaria?"
+      "pergunta_negociacao_template": "O serviço de encunhamento da alvenaria sob vigas e lajes está incluso nas composições de alvenaria?",
+      "palavras_chave_equivalentes": [
+        "fixação superior de alvenaria",
+        "arremate superior de parede",
+        "fechamento entre parede e estrutura",
+        "aperto superior"
+      ]
     },
     {
       "id": "R07",
@@ -694,7 +734,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "Vergas, contravergas e peitoris/pingadeiras para todos os vãos de portas e janelas estão previstos no orçamento?"
+      "pergunta_negociacao_template": "Vergas, contravergas e peitoris/pingadeiras para todos os vãos de portas e janelas estão previstos no orçamento?",
+      "palavras_chave_equivalentes": [
+        "verga pré-moldada",
+        "contraverga pré-moldada",
+        "reforço sobre vão",
+        "reforço sob janela",
+        "peitoril de janela"
+      ]
     },
     {
       "id": "R08",
@@ -724,7 +771,13 @@
       "severidade": "critica",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "A impermeabilização das áreas molhadas (box de banheiros, lavanderia e eventuais sacadas/lajes) está contemplada com especificação de produto e altura de rodapé?"
+      "pergunta_negociacao_template": "A impermeabilização das áreas molhadas (box de banheiros, lavanderia e eventuais sacadas/lajes) está contemplada com especificação de produto e altura de rodapé?",
+      "palavras_chave_equivalentes": [
+        "sistema impermeável de box",
+        "impermeabilização de box",
+        "membrana impermeável",
+        "proteção impermeável de piso"
+      ]
     },
     {
       "id": "R09",
@@ -754,7 +807,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "Cumeeiras, calhas, rufos e condutores de águas pluviais estão integralmente previstos (especialmente em eventuais paredes de divisa)?"
+      "pergunta_negociacao_template": "Cumeeiras, calhas, rufos e condutores de águas pluviais estão integralmente previstos (especialmente em eventuais paredes de divisa)?",
+      "palavras_chave_equivalentes": [
+        "rufo metálico",
+        "calha de beiral",
+        "condutor de águas pluviais",
+        "tubo de queda pluvial",
+        "arremate de cobertura"
+      ]
     },
     {
       "id": "R10",
@@ -781,7 +841,14 @@
       "severidade": "media",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "O item de reservatório inclui boia, flanges, extravasor, tubulação de limpeza, registros do barrilete e base de apoio?"
+      "pergunta_negociacao_template": "O item de reservatório inclui boia, flanges, extravasor, tubulação de limpeza, registros do barrilete e base de apoio?",
+      "palavras_chave_equivalentes": [
+        "torneira de boia",
+        "tubo extravasor",
+        "tubo ladrão",
+        "registro de limpeza",
+        "conjunto de entrada e saída de reservatório"
+      ]
     },
     {
       "id": "R11",
@@ -814,7 +881,14 @@
       "severidade": "critica",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "O quadro de distribuição contempla disjuntores padrão DIN com folga de reserva, dispositivos DR (<= 30 mA), DPS, aterramento e circuitos dedicados para chuveiros/cargas > 10 A conforme NBR 5410?"
+      "pergunta_negociacao_template": "O quadro de distribuição contempla disjuntores padrão DIN com folga de reserva, dispositivos DR (<= 30 mA), DPS, aterramento e circuitos dedicados para chuveiros/cargas > 10 A conforme NBR 5410?",
+      "palavras_chave_equivalentes": [
+        "interruptor diferencial residual",
+        "dispositivo diferencial residual",
+        "proteção contra surtos",
+        "dispositivo de proteção contra surtos",
+        "barramento de terra"
+      ]
     },
     {
       "id": "R12",
@@ -844,7 +918,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "Locação, montagem e desmontagem de andaimes e proteções coletivas NR-18 para serviços em altura estão incluídos no orçamento?"
+      "pergunta_negociacao_template": "Locação, montagem e desmontagem de andaimes e proteções coletivas NR-18 para serviços em altura estão incluídos no orçamento?",
+      "palavras_chave_equivalentes": [
+        "plataforma de trabalho",
+        "torre de andaime",
+        "proteção contra queda",
+        "sistema de proteção coletiva",
+        "acesso seguro em altura"
+      ]
     },
     {
       "id": "R13",
@@ -870,7 +951,13 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "O contrapiso/regularização está quantificado na unidade correta (m² ou m³ com espessura definida) para toda a área de pisos da obra?"
+      "pergunta_negociacao_template": "O contrapiso/regularização está quantificado na unidade correta (m² ou m³ com espessura definida) para toda a área de pisos da obra?",
+      "palavras_chave_equivalentes": [
+        "camada de regularização",
+        "argamassa de regularização",
+        "base para assentamento de piso",
+        "regularização de contrapiso"
+      ]
     },
     {
       "id": "R14",
@@ -900,7 +987,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "Os itens de esquadrias incluem fornecimento e instalação de contramarcos, vidros, fechaduras, dobradiças e guarnições?"
+      "pergunta_negociacao_template": "Os itens de esquadrias incluem fornecimento e instalação de contramarcos, vidros, fechaduras, dobradiças e guarnições?",
+      "palavras_chave_equivalentes": [
+        "kit porta completo",
+        "folha e marco de porta",
+        "conjunto de esquadria",
+        "vidro instalado",
+        "ferragens de esquadria"
+      ]
     },
     {
       "id": "R15",
@@ -930,7 +1024,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "A etapa de pintura contempla fundo selador, massa e demãos completas em paredes internas, tetos e fachadas externas?"
+      "pergunta_negociacao_template": "A etapa de pintura contempla fundo selador, massa e demãos completas em paredes internas, tetos e fachadas externas?",
+      "palavras_chave_equivalentes": [
+        "fundo preparador de parede",
+        "preparação para pintura",
+        "emassamento de parede",
+        "pintura de forro",
+        "pintura de fachada"
+      ]
     },
     {
       "id": "R16",
@@ -956,7 +1057,13 @@
       "severidade": "baixa",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "A limpeza fina pós-obra (incluindo vidros, pisos e louças) está incluída no valor contratado?"
+      "pergunta_negociacao_template": "A limpeza fina pós-obra (incluindo vidros, pisos e louças) está incluída no valor contratado?",
+      "palavras_chave_equivalentes": [
+        "faxina pós obra",
+        "limpeza de entrega",
+        "limpeza terminal da obra",
+        "remoção de resíduos finais"
+      ]
     },
     {
       "id": "R17",
@@ -985,7 +1092,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": false,
-      "pergunta_negociacao_template": "Caixa de gordura, caixas de inspeção, caixas sifonadas e separação normativa entre esgoto sanitário e águas pluviais estão previstos?"
+      "pergunta_negociacao_template": "Caixa de gordura, caixas de inspeção, caixas sifonadas e separação normativa entre esgoto sanitário e águas pluviais estão previstos?",
+      "palavras_chave_equivalentes": [
+        "caixa coletora de gordura",
+        "caixa de passagem de esgoto",
+        "caixa de inspeção sanitária",
+        "ralo com fecho hídrico",
+        "tubulação de ventilação sanitária"
+      ]
     },
     {
       "id": "R18",
@@ -1014,7 +1128,14 @@
       "severidade": "alta",
       "grau_certeza_padrao": "GC2_OMISSAO_PROVAVEL",
       "requer_entrevista_contextual": true,
-      "pergunta_negociacao_template": "O padrão de entrada de energia (poste, caixa de medição, aterramento e ramal até o QDC) está incluso no orçamento ou já existe instalado no lote?"
+      "pergunta_negociacao_template": "O padrão de entrada de energia (poste, caixa de medição, aterramento e ramal até o QDC) está incluso no orçamento ou já existe instalado no lote?",
+      "palavras_chave_equivalentes": [
+        "entrada padrão de energia",
+        "medição de energia",
+        "ramal de ligação",
+        "poste padrão",
+        "caixa padrão copel"
+      ]
     }
   ],
   "regras_deterministicas": [
