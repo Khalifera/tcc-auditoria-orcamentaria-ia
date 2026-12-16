@@ -148,7 +148,8 @@ class DiagnosticInterviewEngine:
         answers: dict[str, str | int],
     ) -> FinalAuditReport:
         """Recalibra os apontamentos com base nas respostas de 1 clique do usuário."""
-        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}\n        question_map.update({q.id: q for q in session.perguntas})
+        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
+        question_map.update({q.id: q for q in session.perguntas})
         resolved_answers: dict[str, str] = {}
 
         finding_decisions: dict[str, str] = {}
