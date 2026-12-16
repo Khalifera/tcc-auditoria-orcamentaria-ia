@@ -188,6 +188,14 @@
     let selectedAnswers = {};
 
     const fmtBRL = (v) => v == null ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+    const el = (tag, text, className) => {
+      const node = document.createElement(tag);
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      if (className) node.className = className;
+      return node;
+    };
+    const clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); };
+    const addCell = (row, value, tag = 'td') => row.appendChild(el(tag, value));
 
     function switchTab(name, btn) {
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -196,50 +204,67 @@
       document.getElementById('tab-equalize').classList.toggle('hidden', name !== 'equalize');
     }
 
+    async function readJsonResponse(res) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || res.statusText || 'Falha na solicitação.');
+      return data;
+    }
+
     async function startAudit() {
       const fileInput = document.getElementById('budgetFile');
       if (!fileInput.files.length) { alert('Selecione um arquivo de orçamento.'); return; }
       const status = document.getElementById('auditStatus');
       status.textContent = 'Processando Camadas 1, 2 e 3...';
+      try {
+        const fd = new FormData();
+        fd.append('file', fileInput.files[0]);
+        fd.append('modo_forcado', document.getElementById('modoSelect').value);
+        fd.append('regime', document.getElementById('regimeSelect').value);
+        const mem = document.getElementById('memorialFile');
+        if (mem.files.length) fd.append('memorial', mem.files[0]);
 
-      const fd = new FormData();
-      fd.append('file', fileInput.files[0]);
-      fd.append('modo_forcado', document.getElementById('modoSelect').value);
-      fd.append('regime', document.getElementById('regimeSelect').value);
-      const mem = document.getElementById('memorialFile');
-      if (mem.files.length) fd.append('memorial', mem.files[0]);
+        const data = await readJsonResponse(await fetch('/api/audit/start', { method: 'POST', body: fd }));
+        statelessPayload = data.stateless_payload;
+        lastFinalReport = null;
+        selectedAnswers = {};
+        status.textContent = `Triagem: ${data.triagem?.modo || 'N/A'} • ${data.resumo_deterministico.total_itens} itens analisados.`;
 
-      const res = await fetch('/api/audit/start', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) { status.textContent = 'Erro: ' + (data.detail || res.statusText); return; }
+        const r = data.resumo_deterministico;
+        const kpiRow = document.getElementById('kpiRow');
+        clear(kpiRow);
+        const kpis = [
+          ['Valor Aparente', fmtBRL(r.total_com_bdi || r.total_sem_bdi)],
+          ['BDI Declarado / Efetivo', `${r.bdi_declarado_pct ?? '—'}% / ${r.bdi_efetivo_global_pct ?? '—'}%`],
+          ['Erros Comprovados', data.entrevista.erros_comprovados.length],
+          ['Ambiguidades Contextuais', data.entrevista.ambiguidades_contextuais.length],
+        ];
+        for (const [label, value] of kpis) {
+          const box = el('div', undefined, 'kpi');
+          box.append(el('div', label, 'label'), el('div', value, 'val'));
+          kpiRow.appendChild(box);
+        }
+        kpiRow.classList.remove('hidden');
 
-      statelessPayload = data.stateless_payload;
-      lastFinalReport = null;
-      selectedAnswers = {};
-      status.textContent = `Triagem: ${data.triagem?.modo || 'N/A'} • ${data.resumo_deterministico.total_itens} itens analisados.`;
-
-      const r = data.resumo_deterministico;
-      const valAparente = r.total_com_bdi || r.total_sem_bdi;
-      const kpiRow = document.getElementById('kpiRow');
-      kpiRow.innerHTML = `
-        <div class="kpi"><div class="label">Valor Aparente</div><div class="val">${fmtBRL(valAparente)}</div></div>
-        <div class="kpi"><div class="label">BDI Declarado / Efetivo</div><div class="val">${r.bdi_declarado_pct ?? '—'}% / ${r.bdi_efetivo_global_pct ?? '—'}%</div></div>
-        <div class="kpi"><div class="label">Erros Comprovados</div><div class="val">${data.entrevista.erros_comprovados.length}</div></div>
-        <div class="kpi"><div class="label">Ambiguidades Contextuais</div><div class="val">${data.entrevista.ambiguidades_contextuais.length}</div></div>
-      `;
-      kpiRow.classList.remove('hidden');
-
-      const qCont = document.getElementById('questionsContainer');
-      qCont.innerHTML = data.entrevista.perguntas.map(q => `
-        <div class="q-box">
-          <div class="q-title">${q.pergunta}</div>
-          <div class="q-opts">
-            ${q.opcoes.map((opt, idx) => `<button type="button" class="opt-btn" onclick="pickOption('${q.id}', ${idx}, this)">${opt}</button>`).join('')}
-          </div>
-        </div>
-      `).join('');
-      document.getElementById('interviewCard').classList.remove('hidden');
-      document.getElementById('finalCard').classList.add('hidden');
+        const qCont = document.getElementById('questionsContainer');
+        clear(qCont);
+        for (const q of data.entrevista.perguntas) {
+          const box = el('div', undefined, 'q-box');
+          box.appendChild(el('div', q.pergunta, 'q-title'));
+          const opts = el('div', undefined, 'q-opts');
+          q.opcoes.forEach((opt, idx) => {
+            const button = el('button', opt, 'opt-btn');
+            button.type = 'button';
+            button.addEventListener('click', () => pickOption(q.id, idx, button));
+            opts.appendChild(button);
+          });
+          box.appendChild(opts);
+          qCont.appendChild(box);
+        }
+        document.getElementById('interviewCard').classList.remove('hidden');
+        document.getElementById('finalCard').classList.add('hidden');
+      } catch (error) {
+        status.textContent = 'Erro: ' + error.message;
+      }
     }
 
     function pickOption(qId, idx, btn) {
@@ -250,40 +275,55 @@
 
     async function submitInterview() {
       if (!statelessPayload) return;
-      const res = await fetch('/api/audit/interview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          interview_session: statelessPayload.interview_session,
-          answers: selectedAnswers,
-        }),
-      });
-      const data = await res.json();
-      const rep = data.parecer_final;
-      lastFinalReport = rep;
-
-      const cont = document.getElementById('finalFindingsContainer');
-      let html = `<p style="color:var(--ok); font-weight:600;">Falsos positivos evitados pela Camada 3.5: ${rep.falsos_positivos_evitados} • Risco estimado: ${fmtBRL(rep.risco_total_estimado_brl)}</p>`;
-      for (const [label, list] of Object.entries(rep.achados_por_grau_certeza)) {
-        html += `<h3 style="margin-top:18px; font-size:15px; color:var(--accent);">${label} (${list.length})</h3>`;
-        if (!list.length) {
-          html += `<p style="color:var(--muted); font-size:13px;">Nenhum apontamento nesta categoria.</p>`;
-          continue;
+      try {
+        const res = await fetch('/api/audit/interview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            interview_session: statelessPayload.interview_session,
+            answers: selectedAnswers,
+          }),
+        });
+        const data = await readJsonResponse(res);
+        const rep = data.parecer_final;
+        lastFinalReport = rep;
+        const cont = document.getElementById('finalFindingsContainer');
+        clear(cont);
+        cont.appendChild(el('p',
+          `Falsos positivos evitados pela Camada 3.5: ${rep.falsos_positivos_evitados} • Risco estimado: ${fmtBRL(rep.risco_total_estimado_brl)}`,
+          'status'
+        ));
+        for (const [label, list] of Object.entries(rep.achados_por_grau_certeza)) {
+          cont.appendChild(el('h3', `${label} (${list.length})`));
+          if (!list.length) {
+            cont.appendChild(el('p', 'Nenhum apontamento nesta categoria.'));
+            continue;
+          }
+          const table = el('table');
+          const thead = el('thead'), header = el('tr');
+          ['Sev.', 'Regra', 'Achado', 'Evidência Literal', 'Risco'].forEach(v => addCell(header, v, 'th'));
+          thead.appendChild(header); table.appendChild(thead);
+          const tbody = el('tbody');
+          for (const f of list) {
+            const row = el('tr');
+            const sev = el('span', String(f.severidade).toUpperCase(), `badge sev-${f.severidade}`);
+            const sevCell = el('td'); sevCell.appendChild(sev); row.appendChild(sevCell);
+            addCell(row, f.regra_codigo);
+            const titleCell = el('td');
+            titleCell.appendChild(el('strong', f.titulo));
+            titleCell.appendChild(el('small', f.pergunta_negociacao || ''));
+            row.appendChild(titleCell);
+            addCell(row, f.evidencia_literal);
+            addCell(row, fmtBRL(f.estimativa_risco_brl));
+            tbody.appendChild(row);
+          }
+          table.appendChild(tbody);
+          cont.appendChild(table);
         }
-        html += `<table><thead><tr><th>Sev.</th><th>Regra</th><th>Achado</th><th>Evidência Literal</th><th>Risco</th></tr></thead><tbody>`;
-        for (const f of list) {
-          html += `<tr>
-            <td><span class="badge sev-${f.severidade}">${f.severidade.toUpperCase()}</span></td>
-            <td><code>${f.regra_codigo}</code></td>
-            <td><strong>${f.titulo}</strong><br><small style="color:var(--muted)">${f.pergunta_negociacao || ''}</small></td>
-            <td><small>${f.evidencia_literal}</small></td>
-            <td>${fmtBRL(f.estimativa_risco_brl)}</td>
-          </tr>`;
-        }
-        html += `</tbody></table>`;
+        document.getElementById('finalCard').classList.remove('hidden');
+      } catch (error) {
+        alert('Não foi possível consolidar o parecer: ' + error.message);
       }
-      cont.innerHTML = html;
-      document.getElementById('finalCard').classList.remove('hidden');
     }
 
     async function downloadStateless(kind) {
@@ -292,21 +332,25 @@
       const body = kind === 'html'
         ? { workbook: statelessPayload.workbook, det_report: statelessPayload.det_report, final_report: lastFinalReport }
         : { workbook: statelessPayload.workbook, det_report: statelessPayload.det_report, final_report: lastFinalReport, eap_report: statelessPayload.eap_report };
-
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = kind === 'html' ? 'relatorio_executivo_auditoria.html' : 'auditoria_equalizacao.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(blobUrl);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) await readJsonResponse(res);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = el('a');
+        a.href = blobUrl;
+        a.download = kind === 'html' ? 'relatorio_executivo_auditoria.html' : 'auditoria_equalizacao.xlsx';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+      } catch (error) {
+        alert('Falha ao exportar: ' + error.message);
+      }
     }
 
     async function runEqualization() {
@@ -319,31 +363,39 @@
       status.textContent = 'Equalizando propostas na EAP de 10 macroetapas...';
       const fd = new FormData();
       for (const f of input.files) fd.append('files', f);
-
-      const res = await fetch('/api/equalize', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) { status.textContent = 'Erro: ' + (data.detail || res.statusText); return; }
-      status.textContent = 'Equalização concluída!';
-
-      const card = document.getElementById('eqResultsCard');
-      card.innerHTML = `
-        <h2>Resultado da Equalização</h2>
-        <p>${data.recomendacao_tecnica}</p>
-        <table>
-          <thead><tr><th>Proponente</th><th>Valor Aparente</th><th>Riscos Auditados</th><th>Lacunas EAP</th><th>Custo Real Equalizado</th><th>Jogo de Planilha</th></tr></thead>
-          <tbody>
-            ${data.propostas.map(p => `<tr>
-              <td><strong>${p.nome_proponente}</strong></td>
-              <td>${fmtBRL(p.valor_aparente_brl)}</td>
-              <td>${fmtBRL(p.riscos_auditados_brl)}</td>
-              <td>${fmtBRL(p.lacunas_escopo_eap_brl)}</td>
-              <td><strong>${fmtBRL(p.custo_real_equalizado_brl)}</strong></td>
-              <td>${p.jogo_planilha.jogo_de_planilha_detectado ? '<span class="badge sev-critica">ALERTA CRÍTICO</span>' : '<span class="badge sev-baixa">Equilibrada</span>'}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>
-      `;
-      card.classList.remove('hidden');
+      try {
+        const data = await readJsonResponse(await fetch('/api/equalize', { method: 'POST', body: fd }));
+        status.textContent = 'Equalização concluída!';
+        const card = document.getElementById('eqResultsCard');
+        clear(card);
+        card.appendChild(el('h2', 'Resultado da Equalização'));
+        card.appendChild(el('p', data.recomendacao_tecnica));
+        const table = el('table');
+        const thead = el('thead'), head = el('tr');
+        ['Proponente', 'Valor Aparente', 'Riscos Auditados', 'Lacunas EAP', 'Custo Real Equalizado', 'Jogo de Planilha'].forEach(v => addCell(head, v, 'th'));
+        thead.appendChild(head); table.appendChild(thead);
+        const tbody = el('tbody');
+        for (const p of data.propostas) {
+          const row = el('tr');
+          addCell(row, p.nome_proponente);
+          addCell(row, fmtBRL(p.valor_aparente_brl));
+          addCell(row, fmtBRL(p.riscos_auditados_brl));
+          addCell(row, fmtBRL(p.lacunas_escopo_eap_brl));
+          addCell(row, fmtBRL(p.custo_real_equalizado_brl));
+          const statusCell = el('td');
+          statusCell.appendChild(el('span',
+            p.jogo_planilha.jogo_de_planilha_detectado ? 'ALERTA CRÍTICO' : 'Equilibrada',
+            p.jogo_planilha.jogo_de_planilha_detectado ? 'badge sev-critica' : 'badge sev-baixa'
+          ));
+          row.appendChild(statusCell);
+          tbody.appendChild(row);
+        }
+        table.appendChild(tbody);
+        card.appendChild(table);
+        card.classList.remove('hidden');
+      } catch (error) {
+        status.textContent = 'Erro: ' + error.message;
+      }
     }
   </script>
 </body>

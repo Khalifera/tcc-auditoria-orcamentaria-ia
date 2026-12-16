@@ -10,6 +10,8 @@ acabamentos subprecificados).
 from __future__ import annotations
 
 from statistics import median
+import re
+import unicodedata
 
 from pydantic import BaseModel, Field
 
@@ -72,6 +74,30 @@ class EqualizationReport(BaseModel):
     recomendacao_tecnica: str
 
 
+def _deduplicated_risk_total(findings: list[AuditFinding]) -> float:
+    """Soma riscos uma única vez por ocorrência identificável, preservando o maior valor."""
+    grouped: dict[tuple[str, ...], float] = {}
+    for finding in findings:
+        value = finding.estimativa_risco_brl
+        if value is None or value <= 0:
+            continue
+        normalize = lambda text: " ".join(
+            "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+            .casefold().split()
+        )
+        if finding.item_id:
+            key = (
+                "item",
+                str(finding.item_id).strip().casefold(),
+                normalize(finding.titulo),
+                normalize(finding.evidencia_literal),
+            )
+        else:
+            key = ("finding", normalize(finding.titulo), normalize(finding.evidencia_literal))
+        grouped[key] = max(grouped.get(key, 0.0), float(value))
+    return round(sum(grouped.values()), 2)
+
+
 class MultiProposalEqualizer:
     """Motor da Camada 4 para equalização de 2 a 5 propostas na EAP de 10 macroetapas."""
 
@@ -113,10 +139,7 @@ class MultiProposalEqualizer:
 
         for prop, eap_rep in zip(proposals, eap_reports):
             valor_aparente = round(eap_rep.total_geral_brl, 2)
-            riscos_auditados = round(
-                sum(f.estimativa_risco_brl for f in prop.achados if f.estimativa_risco_brl is not None and f.estimativa_risco_brl > 0),
-                2,
-            )
+            riscos_auditados = _deduplicated_risk_total(prop.achados)
 
             etapas_rows: list[EqualizedEAPRow] = []
             lacunas_total = 0.0
