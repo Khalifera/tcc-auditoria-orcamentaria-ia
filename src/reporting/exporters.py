@@ -265,6 +265,25 @@ def export_audit_xlsx(
     _style_header(ws5)
     for g in eap_report.resumo_grupos:
         ws5.append([g.codigo, g.nome, g.fase_macro, g.qtd_itens, g.total_brl, g.participacao_pct])
+    ws5.append([])
+    ws5.append([
+        "Itens sem classificação automática",
+        eap_report.qtd_itens_nao_classificados,
+        "Valor (R$)",
+        eap_report.valor_nao_classificado_brl,
+    ])
+    ws5.append(["Item", "Código", "Descrição", "Valor (R$)", "Status", "Palavra-chave"])
+    _style_header(ws5, row_idx=ws5.max_row)
+    for item in eap_report.itens_classificados:
+        if item.status_classificacao != "classificado":
+            ws5.append([
+                item.item_numero or "",
+                item.codigo or "",
+                item.descricao,
+                item.valor_brl,
+                item.status_classificacao,
+                item.palavra_chave_match or "",
+            ])
 
     if equalization is not None:
         ws5.append([])
