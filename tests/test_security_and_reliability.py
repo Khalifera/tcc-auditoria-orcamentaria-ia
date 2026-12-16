@@ -44,6 +44,13 @@ def test_unknown_eap_item_is_not_forced_into_first_group() -> None:
     assert classified.eap_codigo is None
     assert classified.eap_nome is None
 
+def test_local_site_administration_is_classified_as_preliminaries() -> None:
+    item = NormalizedBudgetItem(descricao="ADMINISTRAÇÃO LOCAL - ENGENHEIRO RESIDENTE E MESTRE DE OBRAS")
+    classified = EAPClassifier().classify_item(item)
+    assert classified.status_classificacao == "classificado"
+    assert classified.eap_codigo == "01"
+
+
 
 def test_upload_rejects_disallowed_extension_and_oversized_file() -> None:
     disallowed = client.post(
