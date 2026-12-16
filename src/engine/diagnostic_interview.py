@@ -115,7 +115,11 @@ class DiagnosticInterviewEngine:
         question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
         resolved_answers: dict[str, str] = {}
 
+        finding_decisions: dict[str, str] = {}
         for q_id, ans in answers.items():
+            if q_id.startswith("FINDING:"):
+                finding_decisions[q_id.split(":", 1)[1]] = str(ans).strip().lower()
+                continue
             q = question_map.get(q_id)
             if isinstance(ans, int) and q is not None and 0 <= ans < len(q.opcoes):
                 resolved_answers[q_id] = q.opcoes[ans]
@@ -193,6 +197,36 @@ class DiagnosticInterviewEngine:
         for f in list(session.erros_comprovados) + list(session.ambiguidades_contextuais):
             if f.grau_certeza == "GC1_ERRO_COMPROVADO":
                 final_findings.append(f)
+                continue
+
+            # Decisão explícita por apontamento: ausência confirmada só vira
+            # GC1 após confirmação humana; não aplicável e incluso em composição
+            # deixam de inflar o risco, mas permanecem rastreados no descarte.
+            decision = finding_decisions.get(f.id)
+            if decision in {"omissao_confirmada", "confirmar_omissao", "ausente"}:
+                final_findings.append(f.model_copy(update={
+                    "grau_certeza": "GC1_ERRO_COMPROVADO",
+                    "grau_certeza_rotulo": CERTAINTY_LABELS["GC1_ERRO_COMPROVADO"],
+                    "status_verificacao": "omissao_confirmada",
+                    "camada_origem": "CAMADA_3_5_ENTREVISTA",
+                    "descricao": f"{f.descricao} [Confirmado pelo usuário na entrevista.]",
+                }))
+                continue
+            if decision in {"nao_aplicavel", "não_aplicável"}:
+                dismissed.append(DismissedFinding(
+                    achado=f.model_copy(update={"status_verificacao": "nao_aplicavel"}),
+                    pergunta_id="CONFIRMACAO_INDIVIDUAL",
+                    resposta_usuario=decision,
+                    motivo_descarte="Usuário confirmou que o serviço não se aplica ao escopo; validar a justificativa e o escopo contratual.",
+                ))
+                continue
+            if decision in {"incluido_em_composicao", "incluído_em_composição", "equivalente"}:
+                dismissed.append(DismissedFinding(
+                    achado=f.model_copy(update={"status_verificacao": "incluido_em_composicao"}),
+                    pergunta_id="CONFIRMACAO_INDIVIDUAL",
+                    resposta_usuario=decision,
+                    motivo_descarte="Usuário informou que o serviço está incluído em composição ou solução equivalente; conferir composição e quantitativos.",
+                ))
                 continue
 
             if f.regra_codigo in dismiss_rules:
