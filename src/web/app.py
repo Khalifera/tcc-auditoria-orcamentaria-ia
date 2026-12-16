@@ -6,8 +6,10 @@ dark-mode em `/` com entrevista diagnóstica 1-clique e exportação HTML/XLSX.
 
 from __future__ import annotations
 
+import csv
 import tempfile
 import uuid
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +33,88 @@ from src.knowledge.loader import SinapiRegime
 from src.reporting import export_audit_xlsx, export_executive_html
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_EQUALIZATION_TOTAL_BYTES = 50 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+ALLOWED_BUDGET_EXTENSIONS = {".xlsx", ".xlsm", ".csv", ".pdf", ".docx"}
+ALLOWED_MEMORIAL_EXTENSIONS = {".pdf", ".docx"}
+
+
+def _validate_uploaded_file(path: Path, extension: str) -> None:
+    """Valida assinatura e estrutura básica; não confia no MIME informado pelo navegador."""
+    if not path.is_file() or path.stat().st_size == 0:
+        raise ValueError("O arquivo enviado está vazio ou não pôde ser lido.")
+
+    try:
+        if extension in {".xlsx", ".xlsm", ".docx"}:
+            if not zipfile.is_zipfile(path):
+                raise ValueError("O arquivo não é um contêiner Office válido.")
+            with zipfile.ZipFile(path) as archive:
+                names = set(archive.namelist())
+                total_uncompressed = sum(info.file_size for info in archive.infolist())
+                if len(names) > 10_000 or total_uncompressed > 100 * 1024 * 1024:
+                    raise ValueError("O arquivo Office excede os limites internos de processamento.")
+                if extension in {".xlsx", ".xlsm"} and not {
+                    "[Content_Types].xml", "xl/workbook.xml"
+                }.issubset(names):
+                    raise ValueError("O arquivo não contém uma estrutura XLSX/XLSM válida.")
+                if extension == ".docx" and not {
+                    "[Content_Types].xml", "word/document.xml"
+                }.issubset(names):
+                    raise ValueError("O arquivo não contém uma estrutura DOCX válida.")
+        elif extension == ".pdf":
+            with path.open("rb") as stream:
+                if not stream.read(1024).lstrip().startswith(b"%PDF-"):
+                    raise ValueError("O arquivo não possui assinatura PDF válida.")
+        elif extension == ".csv":
+            raw = path.read_bytes()
+            if b"\\x00" in raw:
+                raise ValueError("O CSV contém bytes nulos e parece ser um arquivo binário.")
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise ValueError("O CSV deve estar codificado em UTF-8.") from exc
+            if not any(row for row in csv.reader(text.splitlines())):
+                raise ValueError("O CSV não contém dados.")
+        else:
+            raise ValueError("Formato de arquivo não permitido.")
+    except zipfile.BadZipFile as exc:
+        raise ValueError("O arquivo Office está corrompido.") from exc
+
+
+async def _save_upload_temp(
+    upload: UploadFile,
+    target_dir: Path,
+    *,
+    allowed_extensions: set[str] = ALLOWED_BUDGET_EXTENSIONS,
+    max_bytes: int = MAX_UPLOAD_BYTES,
+) -> Path:
+    """Salva upload em nome aleatório, limitado por tamanho e validado pelo conteúdo."""
+    original_name = Path(upload.filename or "").name
+    extension = Path(original_name).suffix.lower()
+    if extension not in allowed_extensions:
+        raise ValueError(
+            f"Formato '{extension or 'sem extensão'}' não permitido. "
+            f"Formatos aceitos: {', '.join(sorted(allowed_extensions))}."
+        )
+
+    dest = target_dir / f"{uuid.uuid4().hex}{extension}"
+    total = 0
+    try:
+        with dest.open("wb") as output:
+            while chunk := await upload.read(UPLOAD_CHUNK_BYTES):
+                total += len(chunk)
+                if total > max_bytes:
+                    raise ValueError(
+                        f"Arquivo excede o limite de {max_bytes // (1024 * 1024)} MB."
+                    )
+                output.write(chunk)
+        _validate_uploaded_file(dest, extension)
+        return dest
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
 
 app = FastAPI(
     title="Auditoria Orçamentária Residencial — SINAPI-PR",
@@ -106,16 +190,18 @@ async def start_audit(
     """Executa Camadas 1, 2 e 3 e prepara a Entrevista Diagnóstica (Camada 3.5)."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        budget_path = await _save_upload_temp(file, tmp_dir)
         try:
+            budget_path = await _save_upload_temp(file, tmp_dir)
             wb = ingest_document(budget_path)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        memorial_wb: NormalizedWorkbook | None = None
-        if memorial is not None and memorial.filename:
-            mem_path = await _save_upload_temp(memorial, tmp_dir)
-            memorial_wb = ingest_document(mem_path)
+            memorial_wb: NormalizedWorkbook | None = None
+            if memorial is not None and memorial.filename:
+                mem_path = await _save_upload_temp(
+                    memorial, tmp_dir, allowed_extensions=ALLOWED_MEMORIAL_EXTENSIONS
+                )
+                memorial_wb = ingest_document(mem_path)
+        except (ValueError, zipfile.BadZipFile, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if modo_forcado in {"MODO_A_ANALITICO", "MODO_B_SIMPLIFICADO"} and wb.triagem is not None:
         wb.triagem.modo = modo_forcado  # type: ignore[assignment]
@@ -280,18 +366,29 @@ async def equalize_uploaded_proposals(
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        for idx, upload in enumerate(files, start=1):
-            path = await _save_upload_temp(upload, tmp_dir)
-            wb = ingest_document(path)
-            det = det_auditor.audit(wb)
-            sem = sem_auditor.audit(wb, deterministic_report=det)
-            proposals.append(
-                ProposalInput(
-                    nome_proponente=Path(upload.filename or f"Proposta_{idx}").stem,
-                    workbook=wb,
-                    achados=det.achados + sem.achados,
+        total_bytes = 0
+        try:
+            for idx, upload in enumerate(files, start=1):
+                path = await _save_upload_temp(upload, tmp_dir)
+                total_bytes += path.stat().st_size
+                if total_bytes > MAX_EQUALIZATION_TOTAL_BYTES:
+                    raise ValueError("O conjunto de propostas excede o limite total de 50 MB.")
+                wb = ingest_document(path)
+                det = det_auditor.audit(wb)
+                sem = sem_auditor.audit(wb, deterministic_report=det)
+                original_name = Path(upload.filename or f"Proposta_{idx}").name
+                proposals.append(
+                    ProposalInput(
+                        nome_proponente=Path(original_name).stem,
+                        workbook=wb,
+                        achados=det.achados + sem.achados,
+                    )
                 )
-            )
+        except (ValueError, zipfile.BadZipFile, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    eq_report = equalize_proposals(proposals)
+    try:
+        eq_report = equalize_proposals(proposals)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return eq_report.model_dump()
