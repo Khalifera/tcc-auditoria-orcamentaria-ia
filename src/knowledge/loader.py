@@ -566,8 +566,6 @@ class SinapiReferenceLoader:
         candidates: list[dict[str, Any]] = []
         for sheet in sheets:
             for item in self._load_sheet_for_uf(sheet, uf).values():
-                if unit_key and item.unidade.strip().upper() != unit_key:
-                    continue
                 candidate = _normalize_description(item.descricao)
                 query_tokens, candidate_tokens = set(query.split()), set(candidate.split())
                 if not query_tokens or not candidate_tokens:
