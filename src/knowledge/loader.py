@@ -112,6 +112,7 @@ class RegraOculta(BaseModel):
     condicao_verificacao: str
     palavras_chave_presenca: list[str] = Field(..., min_length=1)
     palavras_chave_gatilho: list[str] = Field(..., min_length=1)
+    palavras_chave_equivalentes: list[str] = Field(default_factory=list)
     severidade: Literal["baixa", "media", "alta", "critica"]
     grau_certeza_padrao: str
     requer_entrevista_contextual: bool
@@ -332,6 +333,14 @@ def _to_float(value: Any) -> float | None:
         return None
 
 
+
+def _normalize_description(value: str) -> str:
+    import re
+    import unicodedata
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", value or "") if not unicodedata.combining(ch)).casefold()
+    return re.sub(r"[^a-z0-9]+", " ", plain).strip()
+
+
 class SinapiReferenceLoader:
     """Loader otimizado para consultas ao SINAPI-PR (SQLite local + fallback XLSX)."""
 
@@ -528,6 +537,55 @@ class SinapiReferenceLoader:
         if found is not None:
             return found
         return self.lookup_sheet(codigo, ins_sheet, uf=uf)
+
+
+    def search_description(
+        self,
+        descricao: str,
+        *,
+        uf: str = "PR",
+        regime: SinapiRegime = "sem_desoneracao",
+        tipo: Literal["auto", "composicao", "insumo"] = "auto",
+        unidade: str | None = None,
+        limit: int = 10,
+        min_score: float = 0.45,
+    ) -> list[dict[str, Any]]:
+        """Retorna candidatos por descrição; similaridade não confirma equivalência."""
+        from difflib import SequenceMatcher
+
+        query = _normalize_description(descricao)
+        if not query:
+            return []
+        if tipo == "composicao":
+            sheets = [REGIME_TO_SHEETS[regime][0]]
+        elif tipo == "insumo":
+            sheets = [REGIME_TO_SHEETS[regime][1]]
+        else:
+            sheets = list(REGIME_TO_SHEETS[regime])
+        unit_key = (unidade or "").strip().upper()
+        candidates: list[dict[str, Any]] = []
+        for sheet in sheets:
+            for item in self._load_sheet_for_uf(sheet, uf).values():
+                if unit_key and item.unidade.strip().upper() != unit_key:
+                    continue
+                candidate = _normalize_description(item.descricao)
+                score = SequenceMatcher(None, query, candidate).ratio()
+                query_tokens, candidate_tokens = set(query.split()), set(candidate.split())
+                if query_tokens:
+                    overlap = len(query_tokens & candidate_tokens) / len(query_tokens)
+                    score = max(score, 0.65 * score + 0.35 * overlap)
+                if score < min_score:
+                    continue
+                candidates.append({
+                    "codigo": item.codigo, "tipo": item.tipo, "aba": item.aba,
+                    "regime": item.regime, "uf": item.uf, "localidade": item.localidade,
+                    "competencia": item.competencia, "descricao": item.descricao,
+                    "unidade": item.unidade, "custo_unitario": item.custo_unitario,
+                    "score_similaridade": round(score, 4),
+                    "equivalencia_confirmada": False,
+                })
+        candidates.sort(key=lambda row: row["score_similaridade"], reverse=True)
+        return candidates[:max(1, min(limit, 50))]
 
     def get_encargos_sociais(
         self,
