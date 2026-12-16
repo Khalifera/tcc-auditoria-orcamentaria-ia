@@ -569,11 +569,18 @@ class SinapiReferenceLoader:
                 if unit_key and item.unidade.strip().upper() != unit_key:
                     continue
                 candidate = _normalize_description(item.descricao)
-                score = SequenceMatcher(None, query, candidate).ratio()
                 query_tokens, candidate_tokens = set(query.split()), set(candidate.split())
-                if query_tokens:
-                    overlap = len(query_tokens & candidate_tokens) / len(query_tokens)
-                    score = max(score, 0.65 * score + 0.35 * overlap)
+                if not query_tokens or not candidate_tokens:
+                    continue
+                stop = {"de", "da", "do", "para", "com", "em", "e", "a", "o"}
+                q_sig = query_tokens - stop
+                c_sig = candidate_tokens - stop
+                overlap = len(q_sig & c_sig) / max(1, len(q_sig))
+                reverse_overlap = len(q_sig & c_sig) / max(1, len(c_sig))
+                sequence = SequenceMatcher(None, query, candidate).ratio()
+                score = 0.50 * sequence + 0.35 * overlap + 0.15 * reverse_overlap
+                if unit_key and item.unidade.strip().upper() != unit_key:
+                    score *= 0.55
                 if score < min_score:
                     continue
                 candidates.append({
@@ -582,6 +589,8 @@ class SinapiReferenceLoader:
                     "competencia": item.competencia, "descricao": item.descricao,
                     "unidade": item.unidade, "custo_unitario": item.custo_unitario,
                     "score_similaridade": round(score, 4),
+                    "unidade_compativel": not unit_key or item.unidade.strip().upper() == unit_key,
+                    "termos_consulta_cobertos": sorted(q_sig & c_sig),
                     "equivalencia_confirmada": False,
                 })
         candidates.sort(key=lambda row: row["score_similaridade"], reverse=True)
