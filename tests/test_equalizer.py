@@ -148,6 +148,9 @@ def test_equalization_inverts_ranking_and_detects_jogo_de_planilha() -> None:
     # Verifica Jogo de Planilha detectado exclusivamente na Proposta C
     by_name = {p.nome_proponente: p for p in report.propostas}
     assert by_name["Proposta C (Jogo de Planilha)"].jogo_planilha.jogo_de_planilha_detectado is True
+    assert by_name["Proposta C (Jogo de Planilha)"].jogo_planilha.nivel_conclusao == "sinal_preliminar"
+    assert by_name["Proposta C (Jogo de Planilha)"].jogo_planilha.confirmacao_documental_necessaria is True
+    assert "Não caracteriza" in by_name["Proposta C (Jogo de Planilha)"].jogo_planilha.alerta
     assert by_name["Proposta B (Estruturada)"].jogo_planilha.jogo_de_planilha_detectado is False
     assert len(report.alertas_jogo_planilha) == 1
 
