@@ -202,11 +202,12 @@ class DiagnosticInterviewEngine:
 
         ans_q03 = resolved_answers.get("Q03_CANTEIRO_LOGRADOURO_CURITIBA", "").lower()
         if "responsabilidade do proprietário" in ans_q03 or "responsabilidade do proprietario" in ans_q03:
-            dismiss_rules["R01"] = (
-                "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
-                resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
-                "O usuário informou que a retirada de entulho será responsabilidade do proprietário; confirmar essa obrigação no contrato.",
-            )
+            if resolved_answers.get("FQ01_RESPONSABILIDADE_ENTULHO", "").lower().startswith("sim"):
+                dismiss_rules["R01"] = (
+                    "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
+                    resolved_answers["Q03_CANTEIRO_LOGRADOURO_CURITIBA"],
+                    "Responsabilidade do proprietário confirmada na entrevista condicional; conferir a cláusula contratual antes da contratação.",
+                )
             condition_to_gc4_rules["R02"] = (
                 "Q03_CANTEIRO_LOGRADOURO_CURITIBA",
                 "Reforma interna informada; verificar se há necessidade de quadro/instalação temporária, sem presumir dispensa.",
@@ -220,7 +221,7 @@ class DiagnosticInterviewEngine:
             )
 
         ans_q05 = resolved_answers.get("Q05_PADRAO_ENTRADA_EXISTENTE", "").lower()
-        if "já existe instalado" in ans_q05 or "ja existe instalado" in ans_q05:
+        if ("já existe instalado" in ans_q05 or "ja existe instalado" in ans_q05) and resolved_answers.get("FQ02_PADRAO_COMPATIVEL", "").lower().startswith("sim"):
             dismiss_rules["R18"] = (
                 "Q05_PADRAO_ENTRADA_EXISTENTE",
                 resolved_answers["Q05_PADRAO_ENTRADA_EXISTENTE"],
