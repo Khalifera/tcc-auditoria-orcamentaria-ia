@@ -169,3 +169,29 @@ def test_consultar_sinapi_atalho_e_codigo_inexistente() -> None:
 
     inexistente = consultar_sinapi("999999999", uf="PR")
     assert inexistente is None
+
+
+
+def test_sinapi_search_by_description_requires_matching_unit(sinapi_loader: SinapiReferenceLoader) -> None:
+    reference = sinapi_loader.lookup_code("104658", uf="PR", regime="sem_desoneracao", tipo="composicao")
+    assert reference is not None
+    candidates = sinapi_loader.search_description(
+        reference.descricao,
+        uf="PR",
+        regime="sem_desoneracao",
+        tipo="composicao",
+        unidade=reference.unidade,
+    )
+    assert candidates
+    assert candidates[0]["codigo"] == reference.codigo
+    assert candidates[0]["competencia"] == reference.competencia
+    assert candidates[0]["equivalencia_confirmada"] is False
+
+    incompatible = sinapi_loader.search_description(
+        reference.descricao,
+        uf="PR",
+        regime="sem_desoneracao",
+        tipo="composicao",
+        unidade="UN" if reference.unidade != "UN" else "M2",
+    )
+    assert all(row["unidade"] != ("UN" if reference.unidade != "UN" else "M2") for row in incompatible)
