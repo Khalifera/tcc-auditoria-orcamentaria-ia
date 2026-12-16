@@ -47,6 +47,9 @@ class JogoPlanilhaAnalysis(BaseModel):
     referencia_final_pct: float
     desvio_final_relativo_pct: float
     jogo_de_planilha_detectado: bool
+    nivel_conclusao: str = "sem_sinal"
+    metodologia: str = "Triagem por participação das macroetapas; não comprova jogo de planilha."
+    confirmacao_documental_necessaria: bool = True
     alerta: str | None = None
 
 
@@ -184,10 +187,12 @@ class MultiProposalEqualizer:
             alerta_jp: str | None = None
             if is_jp:
                 alerta_jp = (
-                    f"ALERTA CRÍTICO DE JOGO DE PLANILHA ({prop.nome_proponente}): etapas iniciais (01–03) "
-                    f"representam {part_inicial:.1f}% ({desvio_ini:+.1f}% vs. ref. {ref_inicial:.1f}%) enquanto "
-                    f"acabamentos (07–10) representam {part_final:.1f}% ({desvio_fim:+.1f}% vs. ref. {ref_final:.1f}%) — "
-                    f"alto risco de desbalanceamento de fluxo de caixa e abandono na fase final."
+                    f"SINAL PRELIMINAR DE DESBALANCEAMENTO ({prop.nome_proponente}): etapas iniciais (01–03) "
+                    f"representam {part_inicial:.1f}% ({desvio_ini:+.1f}% vs. referência parametrizada "
+                    f"{ref_inicial:.1f}%) e etapas finais (07–10) {part_final:.1f}% "
+                    f"({desvio_fim:+.1f}% vs. referência {ref_final:.1f}%). "
+                    "Não caracteriza, isoladamente, jogo de planilha. Conferir preços unitários, "
+                    "quantitativos contratuais, cronograma físico-financeiro, medições e aditivos."
                 )
                 jp_alerts.append(alerta_jp)
 
@@ -211,6 +216,12 @@ class MultiProposalEqualizer:
                         referencia_final_pct=round(ref_final, 2),
                         desvio_final_relativo_pct=desvio_fim,
                         jogo_de_planilha_detectado=is_jp,
+                        nivel_conclusao="sinal_preliminar" if is_jp else "sem_sinal",
+                        metodologia=(
+                            "Comparação da participação agregada das fases iniciais/finais com faixas parametrizadas "
+                            "na Base Lógica; indicador de triagem, não prova de manipulação."
+                        ),
+                        confirmacao_documental_necessaria=True,
                         alerta=alerta_jp,
                     ),
                 )
@@ -226,14 +237,14 @@ class MultiProposalEqualizer:
 
         if inversao:
             recomendacao = (
-                f"Houve inversão de ranking após a equalização: '{ranking_aparente[0]}' tinha o menor preço aparente, "
+                f"Houve inversão do ranking estimado após ajustes de riscos e lacunas presumidas: '{ranking_aparente[0]}' tinha o menor preço aparente, "
                 f"porém '{vencedora}' apresenta o menor Custo Real Equalizado (R$ {vencedora_obj.custo_real_equalizado_brl:,.2f}), "
                 f"com maior previsibilidade contratual."
             )
         else:
             recomendacao = (
-                f"'{vencedora}' mantém o menor Custo Real Equalizado (R$ {vencedora_obj.custo_real_equalizado_brl:,.2f}) "
-                f"após a normalização na EAP de 10 macroetapas."
+                f"'{vencedora}' apresenta o menor custo estimado após os ajustes parametrizados (R$ {vencedora_obj.custo_real_equalizado_brl:,.2f}). "
+                "A classificação depende da validação das lacunas de escopo e dos riscos antes da contratação."
             )
 
         return EqualizationReport(
