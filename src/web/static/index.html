@@ -260,6 +260,34 @@
           box.appendChild(opts);
           qCont.appendChild(box);
         }
+        if (data.entrevista.ambiguidades_contextuais?.length) {
+          qCont.appendChild(el('h3', 'Validação individual dos apontamentos'));
+          qCont.appendChild(el('p', 'A ausência no texto da planilha não prova, sozinha, que o serviço foi omitido. Classifique cada apontamento:'));
+          for (const finding of data.entrevista.ambiguidades_contextuais) {
+            const box = el('div', undefined, 'q-box');
+            box.appendChild(el('div', finding.titulo, 'q-title'));
+            box.appendChild(el('small', finding.evidencia_literal));
+            const opts = el('div', undefined, 'q-opts');
+            const decisions = [
+              ['omissao_confirmada', 'Confirmo que está ausente'],
+              ['nao_aplicavel', 'Não se aplica à obra'],
+              ['incluido_em_composicao', 'Está incluído em composição'],
+              ['revisar', 'Ainda preciso verificar'],
+            ];
+            for (const [value, label] of decisions) {
+              const button = el('button', label, 'opt-btn');
+              button.type = 'button';
+              button.addEventListener('click', () => {
+                opts.querySelectorAll('.opt-btn').forEach(b => b.classList.remove('selected'));
+                button.classList.add('selected');
+                selectedAnswers['FINDING:' + finding.id] = value;
+              });
+              opts.appendChild(button);
+            }
+            box.appendChild(opts);
+            qCont.appendChild(box);
+          }
+        }
         document.getElementById('interviewCard').classList.remove('hidden');
         document.getElementById('finalCard').classList.add('hidden');
       } catch (error) {
