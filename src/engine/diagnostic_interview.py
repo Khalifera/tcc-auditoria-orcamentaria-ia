@@ -98,13 +98,57 @@ class DiagnosticInterviewEngine:
             perguntas=selected[: cfg.max_perguntas],
         )
 
+    def build_follow_up_questions(
+        self, session: InterviewSession, answers: dict[str, str | int]
+    ) -> list[PerguntaEntrevista]:
+        """Cria perguntas condicionais para validar respostas que poderiam retirar riscos."""
+        base_questions = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
+        resolved: dict[str, str] = {}
+        for q_id, answer in answers.items():
+            question = base_questions.get(q_id)
+            if isinstance(answer, int) and question and 0 <= answer < len(question.opcoes):
+                resolved[q_id] = question.opcoes[answer].casefold()
+            else:
+                resolved[q_id] = str(answer).casefold()
+
+        followups: list[PerguntaEntrevista] = []
+        q03 = resolved.get("Q03_CANTEIRO_LOGRADOURO_CURITIBA", "")
+        if "responsabilidade do proprietário" in q03 or "responsabilidade do proprietario" in q03:
+            followups.append(PerguntaEntrevista(
+                id="FQ01_RESPONSABILIDADE_ENTULHO", tema="Responsabilidade contratual",
+                pergunta="A responsabilidade do proprietário pela retirada e destinação do entulho está expressamente definida no contrato ou memorial?",
+                opcoes=["Sim, está expressamente prevista", "Não, a obrigação permanece com o empreiteiro", "Ainda não foi definida/documentada"],
+                regras_impactadas=["R01"], referencia_normativa=["Escopo contratual e responsabilidade pela destinação de resíduos"],
+                efeito_recalibracao="Só permite retirar R01 do risco quando a responsabilidade do proprietário estiver documentada."
+            ))
+        q05 = resolved.get("Q05_PADRAO_ENTRADA_EXISTENTE", "")
+        if "já existe instalado" in q05 or "ja existe instalado" in q05:
+            followups.append(PerguntaEntrevista(
+                id="FQ02_PADRAO_COMPATIVEL", tema="Compatibilidade de infraestrutura",
+                pergunta="A compatibilidade do padrão de entrada e da carga instalada foi verificada para os equipamentos previstos nesta obra?",
+                opcoes=["Sim, foi verificada e não exige adequação", "Não, precisa de adequação/aumento de carga", "Não foi verificada"],
+                regras_impactadas=["R18"], referencia_normativa=["Projeto elétrico e requisitos da concessionária"],
+                efeito_recalibracao="Só permite retirar R18 quando a compatibilidade estiver efetivamente verificada."
+            ))
+        q01 = resolved.get("Q01_TIPOLOGIA_OBRA", "")
+        if "reforma" in q01:
+            followups.append(PerguntaEntrevista(
+                id="FQ03_ESCOPO_REFORMA", tema="Delimitação do escopo",
+                pergunta="Quais intervenções estão previstas nesta reforma/ampliação?",
+                opcoes=["Somente acabamentos, sem alterar instalações ou paredes", "Alterações de paredes, vãos ou estrutura", "Alterações elétricas e/ou hidrossanitárias", "Mais de um dos grupos acima / escopo ainda indefinido"],
+                regras_impactadas=["R02", "R06", "R07"], referencia_normativa=["Projetos e memorial descritivo da intervenção"],
+                efeito_recalibracao="Delimita quais verificações complementares são pertinentes; não comprova omissão por si só."
+            ))
+        existing = {q.id for q in session.perguntas}
+        return [q for q in followups if q.id not in existing]
+
     def apply_interview_answers(
         self,
         session: InterviewSession,
         answers: dict[str, str | int],
     ) -> FinalAuditReport:
         """Recalibra os apontamentos com base nas respostas de 1 clique do usuário."""
-        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}
+        question_map = {q.id: q for q in self.base_logica.entrevista_diagnostica_camada_3_5.perguntas}\n        question_map.update({q.id: q for q in session.perguntas})
         resolved_answers: dict[str, str] = {}
 
         finding_decisions: dict[str, str] = {}
