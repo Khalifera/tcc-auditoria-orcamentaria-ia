@@ -59,6 +59,8 @@ class EAPClassificationReport(BaseModel):
     total_geral_brl: float
     itens_classificados: list[EAPClassifiedItem] = Field(default_factory=list)
     resumo_grupos: list[EAPGroupSummary] = Field(default_factory=list)
+    qtd_itens_nao_classificados: int = 0
+    valor_nao_classificado_brl: float = 0.0
 
     def get_group(self, codigo: str) -> EAPGroupSummary | None:
         norm_code = codigo.strip().zfill(2)
@@ -172,6 +174,17 @@ class EAPClassifier:
             total_geral_brl=total_geral,
             itens_classificados=classified,
             resumo_grupos=summaries,
+            qtd_itens_nao_classificados=sum(
+                item.status_classificacao != "classificado" for item in classified
+            ),
+            valor_nao_classificado_brl=round(
+                sum(
+                    item.valor_brl
+                    for item in classified
+                    if item.status_classificacao != "classificado"
+                ),
+                2,
+            ),
         )
 
 
