@@ -186,6 +186,8 @@
     let statelessPayload = null;
     let lastFinalReport = null;
     let selectedAnswers = {};
+    let followupsShown = false;
+    let followupQuestionIds = [];
 
     const fmtBRL = (v) => v == null ? '—' : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
     const el = (tag, text, className) => {
@@ -227,6 +229,9 @@
         statelessPayload = data.stateless_payload;
         lastFinalReport = null;
         selectedAnswers = {};
+        followupsShown = false;
+        followupQuestionIds = [];
+        document.querySelector('#interviewCard .btn').textContent = 'Consolidar Parecer Final';
         status.textContent = `Triagem: ${data.triagem?.modo || 'N/A'} • ${data.resumo_deterministico.total_itens} itens analisados.`;
 
         const r = data.resumo_deterministico;
@@ -324,6 +329,48 @@
     async function submitInterview() {
       if (!statelessPayload) return;
       try {
+        if (!followupsShown) {
+          const followupRes = await fetch('/api/audit/interview/followups', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              interview_session: statelessPayload.interview_session,
+              answers: selectedAnswers,
+            }),
+          });
+          const followupData = await readJsonResponse(followupRes);
+          const questions = followupData.perguntas || [];
+          if (questions.length) {
+            const qCont = document.getElementById('questionsContainer');
+            qCont.appendChild(el('h3', 'Perguntas de aprofundamento'));
+            qCont.appendChild(el('p', 'Suas respostas indicaram pontos que precisam de confirmação antes de retirar riscos do parecer.'));
+            for (const q of questions) {
+              statelessPayload.interview_session.perguntas.push(q);
+              followupQuestionIds.push(q.id);
+              const box = el('div', undefined, 'q-box');
+              box.appendChild(el('div', q.pergunta, 'q-title'));
+              const opts = el('div', undefined, 'q-opts');
+              q.opcoes.forEach((opt, idx) => {
+                const button = el('button', opt, 'opt-btn');
+                button.type = 'button';
+                button.addEventListener('click', () => pickOption(q.id, idx, button));
+                opts.appendChild(button);
+              });
+              box.appendChild(opts);
+              qCont.appendChild(box);
+            }
+            followupsShown = true;
+            document.querySelector('#interviewCard .btn').textContent = 'Consolidar com respostas de aprofundamento';
+            document.getElementById('interviewCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          }
+          followupsShown = true;
+        }
+        const missingFollowups = followupQuestionIds.filter(id => !Object.prototype.hasOwnProperty.call(selectedAnswers, id));
+        if (missingFollowups.length) {
+          alert('Responda às perguntas de aprofundamento antes de consolidar o parecer.');
+          return;
+        }
         const res = await fetch('/api/audit/interview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
