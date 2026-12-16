@@ -81,6 +81,10 @@ def _deduplicated_risk_total(findings: list[AuditFinding]) -> float:
         value = finding.estimativa_risco_brl
         if value is None or value <= 0:
             continue
+        normalize = lambda text: " ".join(
+            "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
+            .casefold().split()
+        )
         if finding.item_id:
             key = (
                 "item",
@@ -89,10 +93,6 @@ def _deduplicated_risk_total(findings: list[AuditFinding]) -> float:
                 normalize(finding.evidencia_literal),
             )
         else:
-            normalize = lambda text: " ".join(
-                "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
-                .casefold().split()
-            )
             key = ("finding", normalize(finding.titulo), normalize(finding.evidencia_literal))
         grouped[key] = max(grouped.get(key, 0.0), float(value))
     return round(sum(grouped.values()), 2)
