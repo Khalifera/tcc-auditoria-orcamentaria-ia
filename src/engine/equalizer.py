@@ -88,15 +88,17 @@ def _deduplicated_risk_total(findings: list[AuditFinding]) -> float:
             "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
             .casefold().split()
         )
+        # Uma mesma regra aplicada ao mesmo item pode aparecer em camadas
+        # diferentes com títulos/evidências redigidos de forma distinta.
+        # Canoniza o par item + regra e conserva o maior risco calculado.
         if finding.item_id:
             key = (
                 "item",
                 str(finding.item_id).strip().casefold(),
-                normalize(finding.titulo),
-                normalize(finding.evidencia_literal),
+                normalize(finding.regra_codigo),
             )
         else:
-            key = ("finding", normalize(finding.titulo), normalize(finding.evidencia_literal))
+            key = ("finding", normalize(finding.regra_codigo), normalize(finding.titulo))
         grouped[key] = max(grouped.get(key, 0.0), float(value))
     return round(sum(grouped.values()), 2)
 
@@ -137,10 +139,20 @@ class MultiProposalEqualizer:
         )
         jp_cfg = self.base_logica.parametros_gerais.equalizacao_jogo_planilha
 
+        # Referência comparativa: participação mediana das demais propostas,
+        # não uma faixa normativa fixa tratada como prova de manipulação.
+        phase_shares: dict[str, tuple[float, float, int, int]] = {}
+        for idx, report in enumerate(eap_reports):
+            initial = sum(g.participacao_pct for g in report.resumo_grupos if g.fase_macro == "inicial")
+            final = sum(g.participacao_pct for g in report.resumo_grupos if g.fase_macro == "final")
+            initial_count = sum(1 for g in report.resumo_grupos if g.fase_macro == "inicial" and g.total_brl > 0)
+            final_count = sum(1 for g in report.resumo_grupos if g.fase_macro == "final" and g.total_brl > 0)
+            phase_shares[str(idx)] = (initial, final, initial_count, final_count)
+
         equalized_list: list[EqualizedProposal] = []
         jp_alerts: list[str] = []
 
-        for prop, eap_rep in zip(proposals, eap_reports):
+        for proposal_index, (prop, eap_rep) in enumerate(zip(proposals, eap_reports)):
             valor_aparente = round(eap_rep.total_geral_brl, 2)
             riscos_auditados = _deduplicated_risk_total(prop.achados)
 
@@ -177,20 +189,30 @@ class MultiProposalEqualizer:
             custo_real = round(valor_aparente + riscos_auditados + lacunas_total, 2)
             diff_pct = round(((custo_real - valor_aparente) / valor_aparente) * 100.0, 2) if valor_aparente > 0 else 0.0
 
-            desvio_ini = round(((part_inicial - ref_inicial) / ref_inicial) * 100.0, 2) if ref_inicial > 0 else 0.0
-            desvio_fim = round(((part_final - ref_final) / ref_final) * 100.0, 2) if ref_final > 0 else 0.0
+            peers = [v for idx, v in phase_shares.items() if int(idx) != proposal_index]
+            peer_initial = median([v[0] for v in peers]) if peers else ref_inicial
+            peer_final = median([v[1] for v in peers]) if peers else ref_final
+            desvio_ini = round(((part_inicial - peer_initial) / peer_initial) * 100.0, 2) if peer_initial > 0 else 0.0
+            desvio_fim = round(((part_final - peer_final) / peer_final) * 100.0, 2) if peer_final > 0 else 0.0
+            initial_coverage = phase_shares[str(proposal_index)][2]
+            final_coverage = phase_shares[str(proposal_index)][3]
 
+            # O indicador exige distorção simultânea nas duas pontas e cobertura
+            # mínima de etapas. Continua sendo triagem: não há prova sem preços
+            # unitários, quantitativos contratuais, medições e aditivos.
             is_jp = (
-                desvio_ini > jp_cfg.desvio_etapas_iniciais_alerta_pct
-                and desvio_fim < jp_cfg.desvio_etapas_finais_alerta_pct
+                initial_coverage >= 2
+                and final_coverage >= 2
+                and desvio_ini > jp_cfg.desvio_etapas_iniciais_alerta_pct
+                and desvio_fim < -abs(jp_cfg.desvio_etapas_finais_alerta_pct)
             )
             alerta_jp: str | None = None
             if is_jp:
                 alerta_jp = (
                     f"SINAL PRELIMINAR DE DESBALANCEAMENTO ({prop.nome_proponente}): etapas iniciais (01–03) "
-                    f"representam {part_inicial:.1f}% ({desvio_ini:+.1f}% vs. referência parametrizada "
-                    f"{ref_inicial:.1f}%) e etapas finais (07–10) {part_final:.1f}% "
-                    f"({desvio_fim:+.1f}% vs. referência {ref_final:.1f}%). "
+                    f"representam {part_inicial:.1f}% ({desvio_ini:+.1f}% vs. mediana das concorrentes "
+                    f"{peer_initial:.1f}%) e etapas finais (07–10) {part_final:.1f}% "
+                    f"({desvio_fim:+.1f}% vs. mediana {peer_final:.1f}%). "
                     "Não caracteriza, isoladamente, jogo de planilha. Conferir preços unitários, "
                     "quantitativos contratuais, cronograma físico-financeiro, medições e aditivos."
                 )
@@ -218,8 +240,8 @@ class MultiProposalEqualizer:
                         jogo_de_planilha_detectado=is_jp,
                         nivel_conclusao="sinal_preliminar" if is_jp else "sem_sinal",
                         metodologia=(
-                            "Comparação da participação agregada das fases iniciais/finais com faixas parametrizadas "
-                            "na Base Lógica; indicador de triagem, não prova de manipulação."
+                            "Comparação bilateral da participação das fases iniciais e finais com a mediana das demais propostas; "
+                            "exige ao menos duas macroetapas cotadas em cada fase. Indicador de triagem, não prova de manipulação."
                         ),
                         confirmacao_documental_necessaria=True,
                         alerta=alerta_jp,
