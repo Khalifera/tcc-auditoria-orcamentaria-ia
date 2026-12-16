@@ -187,11 +187,15 @@ def test_sinapi_search_by_description_requires_matching_unit(sinapi_loader: Sina
     assert candidates[0]["competencia"] == reference.competencia
     assert candidates[0]["equivalencia_confirmada"] is False
 
+    incompatible_unit = "UN" if reference.unidade != "UN" else "M2"
     incompatible = sinapi_loader.search_description(
         reference.descricao,
         uf="PR",
         regime="sem_desoneracao",
         tipo="composicao",
-        unidade="UN" if reference.unidade != "UN" else "M2",
+        unidade=incompatible_unit,
     )
-    assert all(row["unidade"] != ("UN" if reference.unidade != "UN" else "M2") for row in incompatible)
+    # O mecanismo pode exibir candidato com unidade divergente para inspeção,
+    # mas deve sinalizá-lo como incompatível e não confirmar equivalência.
+    assert all(row["unidade_compativel"] is False for row in incompatible)
+    assert all(row["equivalencia_confirmada"] is False for row in incompatible)
