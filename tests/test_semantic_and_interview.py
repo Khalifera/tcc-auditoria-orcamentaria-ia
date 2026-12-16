@@ -277,15 +277,18 @@ def test_diagnostic_interview_separates_and_recalibrates_false_positives() -> No
     assert any(f.regra_codigo == "R18" for f in session.ambiguidades_contextuais)
 
     # Usuário responde em 1 clique: casa térrea, projetos preliminares, reforma interna/entulho próprio, padrão já existente
-    final_report = engine.apply_interview_answers(
-        session,
-        {
-            "Q01_TIPOLOGIA_OBRA": 0,  # Casa térrea nova -> descarta R12 (andaime)
-            "Q02_PROJETOS_COMPLEMENTARES": 1,  # Estimativa preliminar -> R03/R05 viram GC4
-            "Q03_CANTEIRO_LOGRADOURO_CURITIBA": 2,  # Reforma interna / entulho próprio -> descarta R01
-            "Q05_PADRAO_ENTRADA_EXISTENTE": 1,  # Padrão já existe -> descarta R18
-        },
-    )
+    initial_answers = {
+        "Q01_TIPOLOGIA_OBRA": 0,  # Casa térrea nova -> descarta R12 (andaime)
+        "Q02_PROJETOS_COMPLEMENTARES": 1,  # Estimativa preliminar -> R03/R05 viram GC4
+        "Q03_CANTEIRO_LOGRADOURO_CURITIBA": 2,  # Responsabilidade de entulho declarada
+        "Q05_PADRAO_ENTRADA_EXISTENTE": 1,  # Padrão existente declarado
+    }
+    session.perguntas.extend(engine.build_follow_up_questions(session, initial_answers))
+    final_report = engine.apply_interview_answers(session, {
+        **initial_answers,
+        "FQ01_RESPONSABILIDADE_ENTULHO": 0,
+        "FQ02_PADRAO_COMPATIVEL": 0,
+    })
 
     dismissed_rules = {d.achado.regra_codigo for d in final_report.achados_descartados}
     assert {"R01", "R18"}.issubset(dismissed_rules)
