@@ -70,7 +70,7 @@ def test_full_web_audit_interview_and_html_xlsx_exports() -> None:
     assert r_int.status_code == 200
     int_data = r_int.json()
     parecer = int_data["parecer_final"]
-    assert parecer["falsos_positivos_evitados"] >= 2
+    assert parecer["falsos_positivos_evitados"] == 1  # Apenas R12; R18 aguarda validação condicional
     assert len(parecer["achados_por_grau_certeza"]) == 4
 
     # 3) Exportação do Relatório Executivo (HTML)
