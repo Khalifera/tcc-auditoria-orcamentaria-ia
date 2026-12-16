@@ -16,6 +16,7 @@ from src.engine import (
 )
 from src.ingestion import NormalizedBudgetItem, NormalizedDocumentSection, NormalizedWorkbook
 from src.engine.equalizer import _deduplicated_risk_total
+from src.engine.semantic_auditor import _has_any, _norm
 
 
 class _MockLLMClient:
@@ -421,3 +422,10 @@ def test_equalizer_deduplicates_same_rule_and_item_even_with_different_wording()
         "estimativa_risco_brl": 1100.0,
     })
     assert _deduplicated_risk_total([first, duplicate]) == pytest.approx(1100.0)
+
+
+
+def test_semantic_keyword_matching_uses_complete_terms() -> None:
+    text = _norm("Calhamento da fachada e instalação de calhas metálicas.")
+    assert _has_any(text, ["calhas"])
+    assert not _has_any(text, ["calha"])
