@@ -122,7 +122,7 @@ class EAPClassifier:
         if best_group is None or best_score < 1.5:
             status = "nao_classificado"
             best_group = None
-        elif best_score - second_score < 1.0:
+        elif best_score - second_score < 0.5:
             status = "ambiguo"
             best_group = None
         else:
