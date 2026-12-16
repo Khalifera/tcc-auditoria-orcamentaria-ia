@@ -289,11 +289,8 @@ def test_diagnostic_interview_separates_and_recalibrates_false_positives() -> No
 
     dismissed_rules = {d.achado.regra_codigo for d in final_report.achados_descartados}
     assert {"R01", "R18"}.issubset(dismissed_rules)
-    assert "R12" not in dismissed_rules
-    assert any(
-        f.regra_codigo == "R12" and f.grau_certeza == "GC4_RISCO_CONDICIONADO"
-        for f in final_report.achados_finais
-    )
+    assert "R12" in dismissed_rules
+    assert not any(f.regra_codigo == "R12" for f in final_report.achados_finais)
     assert final_report.falsos_positivos_evitados >= 2
 
     # GC1 permanece intacto no parecer final
