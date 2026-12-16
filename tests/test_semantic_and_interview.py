@@ -398,7 +398,10 @@ def test_interview_allows_human_confirmation_and_non_applicability_per_finding()
     assert confirmed.achados_finais[0].grau_certeza == "GC1_ERRO_COMPROVADO"
     assert confirmed.achados_finais[0].status_verificacao == "omissao_confirmada"
 
-    not_applicable = engine.apply_interview_answers(session, {"FINDING:F-R12": "nao_aplicavel"})
+    not_applicable = engine.apply_interview_answers(session, {
+        "FINDING:F-R12": "nao_aplicavel",
+        "FINDING_REASON:F-R12": "A fachada não terá serviço em altura neste escopo.",
+    })
     assert not_applicable.achados_finais == []
     assert not_applicable.achados_descartados[0].achado.status_verificacao == "nao_aplicavel"
     assert not_applicable.falsos_positivos_evitados == 1
@@ -426,3 +429,49 @@ def test_semantic_keyword_matching_uses_complete_terms() -> None:
     text = _norm("Calhamento da fachada e instalação de calhas metálicas.")
     assert _has_any(text, ["calhas"])
     assert not _has_any(text, ["calha"])
+
+
+
+def test_interview_does_not_force_irrelevant_questions() -> None:
+    finding = AuditFinding(
+        id="F-GC1", regra_codigo="DET-01", titulo="Erro aritmético",
+        descricao="Divergência objetiva no cálculo.",
+        grau_certeza="GC1_ERRO_COMPROVADO",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC1_ERRO_COMPROVADO"],
+        severidade="critica", evidencia_literal="10 x 100 difere do total informado.",
+    )
+    session = DiagnosticInterviewEngine().prepare_interview("orcamento.xlsx", [finding])
+    assert session.perguntas == []
+    assert session.erros_comprovados == [finding]
+
+
+def test_review_decision_overrides_global_rule_dismissal() -> None:
+    finding = AuditFinding(
+        id="F-R01-REVIEW", regra_codigo="R01", titulo="Remoção de entulho",
+        descricao="Possível ausência de transporte/destinação de resíduos.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="media", evidencia_literal="Escavação prevista sem item de retirada.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("obra.xlsx", [finding])
+    report = engine.apply_interview_answers(session, {
+        "Q03_CANTEIRO_LOGRADOURO_CURITIBA": 2,
+        "FINDING:F-R01-REVIEW": "revisar",
+    })
+    assert report.achados_descartados == []
+    assert report.achados_finais[0].status_verificacao == "informacao_insuficiente"
+
+
+def test_non_applicable_decision_requires_auditable_reason() -> None:
+    finding = AuditFinding(
+        id="F-R09", regra_codigo="R09", titulo="Drenagem pluvial",
+        descricao="Possível ausência de calhas.",
+        grau_certeza="GC2_OMISSAO_PROVAVEL",
+        grau_certeza_rotulo=CERTAINTY_LABELS["GC2_OMISSAO_PROVAVEL"],
+        severidade="alta", evidencia_literal="Cobertura descrita sem drenagem localizada.",
+    )
+    engine = DiagnosticInterviewEngine()
+    session = engine.prepare_interview("casa.xlsx", [finding])
+    with pytest.raises(ValueError, match="mínimo de 20 caracteres"):
+        engine.apply_interview_answers(session, {"FINDING:F-R09": "nao_aplicavel"})
