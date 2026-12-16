@@ -185,6 +185,8 @@ async def start_audit(
         try:
             budget_path = await _save_upload_temp(file, tmp_dir)
             wb = ingest_document(budget_path)
+            # Preserva o nome original seguro no relatório, sem caminho local ou diretórios enviados.
+            wb.arquivo = Path(file.filename or budget_path.name).name
 
             memorial_wb: NormalizedWorkbook | None = None
             if memorial is not None and memorial.filename:
